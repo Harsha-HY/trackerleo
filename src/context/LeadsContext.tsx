@@ -12,10 +12,12 @@ import {
   loadStoredFollowUps,
   loadStoredLeads,
   loadStoredOutreachActivities,
+  loadStoredPdfImports,
   saveStoredActivities,
   saveStoredFollowUps,
   saveStoredLeads,
   saveStoredOutreachActivities,
+  saveStoredPdfImports,
 } from '../data/leadsRepository';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient';
 import {
@@ -23,6 +25,7 @@ import {
   businessService,
   followupService,
   outreachService,
+  pdfImportService,
   profileService,
 } from '../services';
 import {
@@ -30,6 +33,7 @@ import {
   mapBusinessRowToLead,
   mapFollowUpRowToItem,
   mapOutreachRowToRecord,
+  mapPdfImportRowToRecord,
 } from '../services/serviceResult';
 import {
   BusinessLead,
@@ -39,6 +43,8 @@ import {
   LeadWebsiteStatus,
   OutreachActivityRecord,
   OutreachContactMethod,
+  PdfExtractedBusinessCandidate,
+  PdfImportRecord,
   WorkspaceActivity,
   WorkspaceNotification,
 } from '../types/lead';
@@ -79,6 +85,44 @@ export interface SaveDiscoveredLeadInput {
   unverifiedReason?: string | null;
 }
 
+export interface UpdateLeadDetailsInput {
+  businessName: string;
+  contactPerson: string | null;
+  phone: string | null;
+  alternatePhone: string | null;
+  email: string | null;
+  category: string;
+  sector: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  website: string | null;
+  websiteStatus: LeadWebsiteStatus;
+  priority: LeadPriorityLevel;
+  notes: string;
+}
+
+export interface ImportPdfLeadsBatchInput {
+  filename: string;
+  fileSize: number;
+  totalPages: number;
+  modelUsed: string | null;
+  warnings: string[];
+  candidates: PdfExtractedBusinessCandidate[];
+  file?: File | null;
+  storePdfInStorage?: boolean;
+}
+
+export interface ImportPdfLeadsBatchResult {
+  ok: boolean;
+  importRecord: PdfImportRecord | null;
+  importedCount: number;
+  updatedDuplicateCount: number;
+  skippedCount: number;
+  error?: string;
+}
+
 export type SaveDiscoveredLeadResult =
   | { ok: true; status: 'saved' | 'duplicate'; lead: BusinessLead }
   | { ok: false; error: string };
@@ -90,6 +134,7 @@ export type SupabaseConnectionState =
 
 interface LeadsContextValue {
   leads: BusinessLead[];
+  pdfImports: PdfImportRecord[];
   activities: WorkspaceActivity[];
   outreachActivities: OutreachActivityRecord[];
   followUps: FollowUpItem[];
@@ -102,6 +147,14 @@ interface LeadsContextValue {
   refreshWorkspaceData: () => Promise<void>;
   signOutSupabase: () => Promise<void>;
   saveDiscoveredLead: (input: SaveDiscoveredLeadInput) => Promise<SaveDiscoveredLeadResult>;
+  importPdfLeads: (input: ImportPdfLeadsBatchInput) => Promise<ImportPdfLeadsBatchResult>;
+  recordFailedPdfImport: (input: {
+    filename: string;
+    fileSize: number;
+    errorMessage: string;
+  }) => Promise<void>;
+  deletePdfImport: (importId: string) => Promise<void>;
+  updateLeadDetails: (id: string, patch: UpdateLeadDetailsInput) => void;
   updateLeadPriority: (id: string, priority: LeadPriorityLevel) => void;
   updateLeadWebsiteVerification: (
     id: string,
@@ -160,6 +213,9 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   const [leads, setLeads] = useState<BusinessLead[]>(() =>
     isSupabaseConfigured ? [] : loadStoredLeads()
   );
+  const [pdfImports, setPdfImports] = useState<PdfImportRecord[]>(() =>
+    isSupabaseConfigured ? [] : loadStoredPdfImports()
+  );
   const [activities, setActivities] = useState<WorkspaceActivity[]>(() =>
     isSupabaseConfigured ? [] : loadStoredActivities()
   );
@@ -211,6 +267,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       setSupabaseStatus('auth-required');
       // Fall back cleanly to local storage when auth session is not present yet
       setLeads(loadStoredLeads());
+      setPdfImports(loadStoredPdfImports());
       setActivities(loadStoredActivities());
       setOutreachActivities(loadStoredOutreachActivities());
       setFollowUps(loadStoredFollowUps());
@@ -236,11 +293,12 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
     setWorkspaceId(activeWsId);
     setSupabaseStatus('connected');
 
-    const [bizRes, outRes, fuRes, actRes] = await Promise.all([
+    const [bizRes, outRes, fuRes, actRes, pdfRes] = await Promise.all([
       businessService.listByWorkspace(activeWsId),
       outreachService.listByWorkspace(activeWsId),
       followupService.listByWorkspace(activeWsId),
       activityService.listByWorkspace(activeWsId),
+      pdfImportService.listByWorkspace(activeWsId),
     ]);
 
     if (!bizRes.ok) {
@@ -257,6 +315,11 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       setOutreachActivities(mappedOutreach);
       setFollowUps(mappedFollowUps);
       setActivities(actRes.ok ? actRes.data.map(mapActivityRowToWorkspaceActivity) : []);
+      if (pdfRes.ok) {
+        setPdfImports(pdfRes.data.map(mapPdfImportRowToRecord));
+      } else {
+        setPdfImports(loadStoredPdfImports());
+      }
     }
 
     setIsLoading(false);
@@ -286,28 +349,34 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    if (storageMode === 'local') {
+    if (storageMode === 'local' && !isLoading) {
       saveStoredLeads(leads);
     }
-  }, [leads, storageMode]);
+  }, [leads, storageMode, isLoading]);
 
   useEffect(() => {
-    if (storageMode === 'local') {
+    if (storageMode === 'local' && !isLoading) {
+      saveStoredPdfImports(pdfImports);
+    }
+  }, [pdfImports, storageMode, isLoading]);
+
+  useEffect(() => {
+    if (storageMode === 'local' && !isLoading) {
       saveStoredActivities(activities);
     }
-  }, [activities, storageMode]);
+  }, [activities, storageMode, isLoading]);
 
   useEffect(() => {
-    if (storageMode === 'local') {
+    if (storageMode === 'local' && !isLoading) {
       saveStoredOutreachActivities(outreachActivities);
     }
-  }, [outreachActivities, storageMode]);
+  }, [outreachActivities, storageMode, isLoading]);
 
   useEffect(() => {
-    if (storageMode === 'local') {
+    if (storageMode === 'local' && !isLoading) {
       saveStoredFollowUps(followUps);
     }
-  }, [followUps, storageMode]);
+  }, [followUps, storageMode, isLoading]);
 
   const appendActivity = (
     entry: Omit<WorkspaceActivity, 'id' | 'timestamp'>,
@@ -357,7 +426,10 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
         place_id: cleanPlaceId || null,
         business_name: input.businessName.trim(),
         business_category: input.category.trim(),
+        sector: null,
+        contact_person: null,
         phone: input.phone,
+        alternate_phone: null,
         email: null,
         address: input.address,
         city: input.city ?? (input.location || null),
@@ -375,6 +447,10 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
         notes: trimmedNotes,
         source: sourceLabel,
         source_retrieved_at: retrievedIso,
+        source_pdf_id: null,
+        source_pdf_name: null,
+        source_page: null,
+        raw_extracted_text: null,
         assigned_to: userId,
       });
 
@@ -435,6 +511,410 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       localLead.id
     );
     return { ok: true, status: 'saved', lead: localLead };
+  };
+
+  const updateLeadDetails = (id: string, patch: UpdateLeadDetailsInput) => {
+    const target = leads.find((l) => l.id === id);
+    if (!target) return;
+
+    const locationParts = [patch.city, patch.state, patch.country]
+      .map((item) => (item ?? '').trim())
+      .filter(Boolean);
+    const nextLocation =
+      locationParts.length > 0
+        ? locationParts.join(', ')
+        : target.location;
+
+    setLeads((prev) =>
+      prev.map((l) =>
+        l.id === id
+          ? {
+              ...l,
+              businessName: patch.businessName.trim() || l.businessName,
+              contactPerson: patch.contactPerson,
+              phone: patch.phone,
+              alternatePhone: patch.alternatePhone,
+              email: patch.email,
+              category: patch.category.trim() || l.category,
+              sector: patch.sector,
+              address: patch.address,
+              city: patch.city,
+              state: patch.state,
+              country: patch.country,
+              location: nextLocation,
+              website: patch.website,
+              websiteStatus: patch.websiteStatus,
+              priority: patch.priority,
+              notes: patch.notes,
+            }
+          : l
+      )
+    );
+
+    appendActivity(
+      {
+        type: 'priority',
+        title: 'Lead details updated',
+        description: `Updated business profile for ${patch.businessName.trim() || target.businessName}.`,
+        meta: 'Edit Lead',
+      },
+      id
+    );
+
+    if (storageMode === 'supabase') {
+      void businessService
+        .update(id, {
+          business_name: patch.businessName.trim() || target.businessName,
+          contact_person: patch.contactPerson,
+          phone: patch.phone,
+          alternate_phone: patch.alternatePhone,
+          email: patch.email,
+          business_category: patch.category.trim() || target.category,
+          sector: patch.sector,
+          address: patch.address,
+          city: patch.city,
+          state: patch.state,
+          country: patch.country,
+          website_url: patch.website,
+          website_status: patch.websiteStatus,
+          website_verification_status:
+            patch.websiteStatus === 'Unknown' ? 'Not verified' : 'Verified',
+          lead_priority: patch.priority,
+          notes: patch.notes,
+        })
+        .then((res) => {
+          if (!res.ok) setSyncError(res.error.message);
+        });
+    }
+  };
+
+  const importPdfLeads = async (
+    input: ImportPdfLeadsBatchInput
+  ): Promise<ImportPdfLeadsBatchResult> => {
+    const confirmedNew = input.candidates.filter(
+      (c) => c.selected && c.duplicateAction === 'import' && !c.duplicateOfLeadId
+    );
+    const duplicateUpdates = input.candidates.filter(
+      (c) => c.selected && c.duplicateAction === 'update_existing' && Boolean(c.duplicateOfLeadId)
+    );
+    const skippedCount = input.candidates.length - confirmedNew.length - duplicateUpdates.length;
+
+    const extractedCount = input.candidates.length;
+    const importedCount = confirmedNew.length;
+    const duplicateCount = input.candidates.filter((c) => Boolean(c.duplicateOfLeadId)).length;
+    const failedCount = input.candidates.filter((c) => c.flags.includes('Invalid Record')).length;
+    const nowIso = new Date().toISOString();
+
+    let storagePath: string | null = null;
+    if (
+      storageMode === 'supabase' &&
+      workspaceId &&
+      input.file &&
+      input.storePdfInStorage !== false
+    ) {
+      storagePath = await pdfImportService.uploadPdfBinary(workspaceId, input.file);
+    }
+
+    let createdImportRecord: PdfImportRecord = {
+      id: `pdf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      filename: input.filename,
+      fileSize: input.fileSize,
+      fileStoragePath: storagePath,
+      totalPages: input.totalPages,
+      extractedCount,
+      importedCount,
+      duplicateCount,
+      failedCount,
+      importStatus:
+        importedCount > 0 || duplicateUpdates.length > 0 ? 'completed' : 'extracted',
+      modelUsed: input.modelUsed,
+      warnings: input.warnings,
+      errorMessage: null,
+      extractedRecords: input.candidates,
+      createdAt: nowIso,
+    };
+
+    if (storageMode === 'supabase' && workspaceId) {
+      const importRes = await pdfImportService.create({
+        workspace_id: workspaceId,
+        user_id: userId,
+        filename: input.filename,
+        file_size: input.fileSize,
+        file_storage_path: storagePath,
+        total_pages: input.totalPages,
+        extracted_count: extractedCount,
+        imported_count: importedCount,
+        duplicate_count: duplicateCount,
+        failed_count: failedCount,
+        import_status: createdImportRecord.importStatus,
+        error_message: null,
+        extracted_records: input.candidates,
+      });
+
+      if (importRes.ok) {
+        createdImportRecord = {
+          ...mapPdfImportRowToRecord(importRes.data),
+          modelUsed: input.modelUsed,
+          warnings: input.warnings,
+        };
+      } else {
+        setSyncError(importRes.error.message);
+      }
+
+      if (confirmedNew.length > 0) {
+        const bulkPayload = confirmedNew.map((cand) => {
+          const derivedPriority = derivePriorityFromWebsiteStatus(cand.websiteStatus);
+          const locParts = [cand.city, cand.state, cand.country]
+            .map((v) => (v ?? '').trim())
+            .filter(Boolean);
+          return {
+            workspace_id: workspaceId,
+            place_id: cand.placeId,
+            business_name: cand.businessName.trim(),
+            business_category: (cand.category ?? cand.sector ?? 'General Business').trim(),
+            sector: cand.sector,
+            contact_person: cand.contactPerson,
+            phone: cand.phone,
+            alternate_phone: cand.alternatePhone,
+            email: cand.email,
+            address: cand.address,
+            city: cand.city ?? (locParts.join(', ') || null),
+            state: cand.state,
+            country: cand.country,
+            website_url: cand.website,
+            website_status: cand.websiteStatus,
+            website_verification_status:
+              cand.websiteStatus === 'Unknown' ? ('Not verified' as const) : ('Verified' as const),
+            google_maps_url: null,
+            rating: null,
+            review_count: null,
+            lead_priority: derivedPriority,
+            outreach_status: 'Not Contacted' as const,
+            notes: cand.additionalInfo ?? '',
+            source: `PDF Import (${input.filename})`,
+            source_retrieved_at: nowIso,
+            source_pdf_id: importRes.ok ? createdImportRecord.id : null,
+            source_pdf_name: input.filename,
+            source_page: cand.sourcePage,
+            raw_extracted_text: cand.rawExtractedText,
+            assigned_to: userId,
+          };
+        });
+
+        const bulkRes = await businessService.bulkCreate(bulkPayload);
+        if (!bulkRes.ok) {
+          setSyncError(bulkRes.error.message);
+          return {
+            ok: false,
+            importRecord: createdImportRecord,
+            importedCount: 0,
+            updatedDuplicateCount: 0,
+            skippedCount,
+            error: bulkRes.error.message,
+          };
+        }
+
+        const insertedLeads = bulkRes.data.map(mapBusinessRowToLead);
+        setLeads((prev) => [...insertedLeads, ...prev]);
+      }
+
+      for (const dup of duplicateUpdates) {
+        if (!dup.duplicateOfLeadId) continue;
+        const target = leads.find((l) => l.id === dup.duplicateOfLeadId);
+        if (!target) continue;
+        updateLeadDetails(target.id, {
+          businessName: dup.businessName || target.businessName,
+          contactPerson: dup.contactPerson ?? target.contactPerson ?? null,
+          phone: dup.phone ?? target.phone,
+          alternatePhone: dup.alternatePhone ?? target.alternatePhone ?? null,
+          email: dup.email ?? target.email,
+          category: dup.category ?? target.category,
+          sector: dup.sector ?? target.sector ?? null,
+          address: dup.address ?? target.address,
+          city: dup.city ?? target.city ?? null,
+          state: dup.state ?? target.state ?? null,
+          country: dup.country ?? target.country ?? null,
+          website: dup.website ?? target.website,
+          websiteStatus:
+            dup.websiteStatus !== 'Unknown' ? dup.websiteStatus : target.websiteStatus,
+          priority:
+            dup.websiteStatus !== 'Unknown'
+              ? derivePriorityFromWebsiteStatus(dup.websiteStatus)
+              : target.priority,
+          notes: dup.additionalInfo
+            ? [target.notes, `PDF Update (${input.filename}): ${dup.additionalInfo}`]
+                .filter(Boolean)
+                .join('\n')
+            : target.notes,
+        });
+      }
+    } else {
+      const localNewLeads: BusinessLead[] = confirmedNew.map((cand, index) => {
+        const derivedPriority = derivePriorityFromWebsiteStatus(cand.websiteStatus);
+        const locationLabel =
+          [cand.city, cand.state, cand.country]
+            .map((v) => (v ?? '').trim())
+            .filter(Boolean)
+            .join(', ') ||
+          cand.address ||
+          'Not available';
+        return {
+          id: `lead-pdf-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 5)}`,
+          placeId: cand.placeId,
+          businessName: cand.businessName.trim(),
+          contactPerson: cand.contactPerson,
+          category: (cand.category ?? cand.sector ?? 'General Business').trim(),
+          sector: cand.sector,
+          phone: cand.phone,
+          alternatePhone: cand.alternatePhone,
+          email: cand.email,
+          location: locationLabel,
+          city: cand.city,
+          state: cand.state,
+          country: cand.country,
+          address: cand.address,
+          website: cand.website,
+          websiteStatus: cand.websiteStatus,
+          googleMapsUrl: null,
+          rating: null,
+          reviewCount: null,
+          searchSource: `PDF Import (${input.filename})`,
+          sourcePdfId: createdImportRecord.id,
+          sourcePdfName: input.filename,
+          sourcePage: cand.sourcePage,
+          rawExtractedText: cand.rawExtractedText,
+          priority: derivedPriority,
+          outreachStatus: 'Not Contacted',
+          dateAdded: getTodayIsoDate(),
+          notes: cand.additionalInfo ?? '',
+        };
+      });
+
+      setLeads((prev) => [...localNewLeads, ...prev]);
+
+      for (const dup of duplicateUpdates) {
+        if (!dup.duplicateOfLeadId) continue;
+        const target = leads.find((l) => l.id === dup.duplicateOfLeadId);
+        if (!target) continue;
+        updateLeadDetails(target.id, {
+          businessName: dup.businessName || target.businessName,
+          contactPerson: dup.contactPerson ?? target.contactPerson ?? null,
+          phone: dup.phone ?? target.phone,
+          alternatePhone: dup.alternatePhone ?? target.alternatePhone ?? null,
+          email: dup.email ?? target.email,
+          category: dup.category ?? target.category,
+          sector: dup.sector ?? target.sector ?? null,
+          address: dup.address ?? target.address,
+          city: dup.city ?? target.city ?? null,
+          state: dup.state ?? target.state ?? null,
+          country: dup.country ?? target.country ?? null,
+          website: dup.website ?? target.website,
+          websiteStatus:
+            dup.websiteStatus !== 'Unknown' ? dup.websiteStatus : target.websiteStatus,
+          priority:
+            dup.websiteStatus !== 'Unknown'
+              ? derivePriorityFromWebsiteStatus(dup.websiteStatus)
+              : target.priority,
+          notes: dup.additionalInfo
+            ? [target.notes, `PDF Update (${input.filename}): ${dup.additionalInfo}`]
+                .filter(Boolean)
+                .join('\n')
+            : target.notes,
+        });
+      }
+    }
+
+    setPdfImports((prev) => [createdImportRecord, ...prev]);
+
+    appendActivity({
+      type: 'discovered',
+      title: 'PDF leads imported',
+      description: `Imported ${importedCount} new leads${
+        duplicateUpdates.length > 0 ? ` and updated ${duplicateUpdates.length} duplicates` : ''
+      } from ${input.filename}.`,
+      meta: 'PDF Import',
+    });
+
+    return {
+      ok: true,
+      importRecord: createdImportRecord,
+      importedCount,
+      updatedDuplicateCount: duplicateUpdates.length,
+      skippedCount,
+    };
+  };
+
+  const recordFailedPdfImport = async (input: {
+    filename: string;
+    fileSize: number;
+    errorMessage: string;
+  }) => {
+    const nowIso = new Date().toISOString();
+    let failedRecord: PdfImportRecord = {
+      id: `pdf-fail-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      filename: input.filename,
+      fileSize: input.fileSize,
+      fileStoragePath: null,
+      totalPages: 0,
+      extractedCount: 0,
+      importedCount: 0,
+      duplicateCount: 0,
+      failedCount: 1,
+      importStatus: 'failed',
+      modelUsed: null,
+      warnings: [],
+      errorMessage: input.errorMessage,
+      extractedRecords: [],
+      createdAt: nowIso,
+    };
+
+    if (storageMode === 'supabase' && workspaceId) {
+      const res = await pdfImportService.create({
+        workspace_id: workspaceId,
+        user_id: userId,
+        filename: input.filename,
+        file_size: input.fileSize,
+        file_storage_path: null,
+        total_pages: 0,
+        extracted_count: 0,
+        imported_count: 0,
+        duplicate_count: 0,
+        failed_count: 1,
+        import_status: 'failed',
+        error_message: input.errorMessage,
+        extracted_records: [],
+      });
+      if (res.ok) {
+        failedRecord = mapPdfImportRowToRecord(res.data);
+      }
+    }
+
+    setPdfImports((prev) => [failedRecord, ...prev]);
+  };
+
+  const deletePdfImport = async (importId: string) => {
+    const target = pdfImports.find((item) => item.id === importId);
+    if (!target) return;
+
+    // Deleting an import record must preserve already-imported leads
+    setPdfImports((prev) => prev.filter((item) => item.id !== importId));
+    setLeads((prev) =>
+      prev.map((lead) =>
+        lead.sourcePdfId === importId ? { ...lead, sourcePdfId: null } : lead
+      )
+    );
+
+    appendActivity({
+      type: 'discovered',
+      title: 'PDF import history removed',
+      description: `Removed import record for ${target.filename} (imported leads preserved).`,
+      meta: 'Import History',
+    });
+
+    if (storageMode === 'supabase') {
+      const res = await pdfImportService.remove(importId);
+      if (!res.ok) setSyncError(res.error.message);
+    }
   };
 
   const updateLeadPriority = (id: string, priority: LeadPriorityLevel) => {
@@ -558,6 +1038,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
 
   const clearAllWorkspaceData = () => {
     setLeads([]);
+    setPdfImports([]);
     setOutreachActivities([]);
     setFollowUps([]);
     setActivities([]);
@@ -810,6 +1291,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LeadsContextValue>(
     () => ({
       leads,
+      pdfImports,
       activities,
       outreachActivities,
       followUps,
@@ -822,6 +1304,10 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       refreshWorkspaceData,
       signOutSupabase,
       saveDiscoveredLead,
+      importPdfLeads,
+      recordFailedPdfImport,
+      deletePdfImport,
+      updateLeadDetails,
       updateLeadPriority,
       updateLeadWebsiteVerification,
       updateLeadOutreachStatus,
@@ -839,6 +1325,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       leads,
+      pdfImports,
       activities,
       outreachActivities,
       followUps,

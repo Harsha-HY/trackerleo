@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ExternalLink, Info, MessageSquare, X } from 'lucide-react';
+import { usePlatformSettings } from '../../context/SettingsContext';
 import { BusinessLead } from '../../types/lead';
 import { buildWhatsAppUrl, getValidWhatsAppDigits } from '../../utils/leadUtils';
 
@@ -9,17 +10,22 @@ interface WhatsAppComposerModalProps {
   onClose: () => void;
 }
 
-const DEFAULT_WHATSAPP_MESSAGE =
-  'Hello, we are from LeoAxis Technologies. We help businesses build professional websites and digital solutions. We would love to understand your business requirements. Would you be interested in discussing this?';
+function formatOutreachTemplate(template: string, businessName: string): string {
+  return template.replace(/\{\{\s*businessName\s*\}\}/gi, businessName);
+}
 
 export function WhatsAppComposerModal({ lead, onClose }: WhatsAppComposerModalProps) {
-  const [message, setMessage] = useState(DEFAULT_WHATSAPP_MESSAGE);
+  const { settings } = usePlatformSettings();
+  const defaultTemplate = settings.leadManagement.defaultOutreachMessage;
+  const [message, setMessage] = useState(() =>
+    lead ? formatOutreachTemplate(defaultTemplate, lead.businessName) : defaultTemplate
+  );
 
   useEffect(() => {
     if (lead) {
-      setMessage(DEFAULT_WHATSAPP_MESSAGE);
+      setMessage(formatOutreachTemplate(defaultTemplate, lead.businessName));
     }
-  }, [lead]);
+  }, [lead, defaultTemplate]);
 
   useEffect(() => {
     if (!lead) return;
@@ -103,7 +109,13 @@ export function WhatsAppComposerModal({ lead, onClose }: WhatsAppComposerModalPr
                     </label>
                     <button
                       type="button"
-                      onClick={() => setMessage(DEFAULT_WHATSAPP_MESSAGE)}
+                      onClick={() =>
+                        setMessage(
+                          lead
+                            ? formatOutreachTemplate(defaultTemplate, lead.businessName)
+                            : defaultTemplate
+                        )
+                      }
                       className="text-[11.5px] font-medium text-[#0099ff] hover:text-[#0077ff] cursor-pointer"
                     >
                       Reset default

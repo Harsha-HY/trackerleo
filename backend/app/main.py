@@ -1,6 +1,6 @@
 import logging
 from typing import Optional
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -10,6 +10,7 @@ from .gemini_service import (
     discover_businesses_with_maps_grounding,
     parse_search_query_with_gemini,
 )
+from .pdf_service import extract_businesses_from_pdf_with_gemini
 from .places_service import PlacesServiceError, search_businesses_with_places_api
 from .rate_limiter import SlidingWindowRateLimiter
 from .schemas import (
@@ -18,6 +19,7 @@ from .schemas import (
     HealthResponse,
     ParseSearchRequest,
     ParsedSearchResponse,
+    PdfExtractionResponse,
     PlacesSearchRequest,
     PlacesSearchResponse,
 )
@@ -119,4 +121,28 @@ async def search_places(
         return await search_businesses_with_places_api(body, settings)
     except PlacesServiceError as exc:
         logger.warning("Google Places search failed with status %s", exc.status_code)
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+
+
+@app.post("/api/pdf/extract", response_model=PdfExtractionResponse)
+async def extract_pdf_leads(
+    request: Request, file: UploadFile = File(...)
+) -> PdfExtractionResponse | JSONResponse:
+    blocked = _enforce_rate_limit(request)
+    if blocked is not None:
+        return blocked
+
+    raw_name = (file.filename or "uploaded.pdf").strip()
+    safe_name = raw_name.split("/")[-1].split("\\")[-1] or "uploaded.pdf"
+    if not safe_name.lower().endswith(".pdf"):
+        return JSONResponse(
+            status_code=400,
+            content={"detail": "Only .pdf files are supported for lead extraction."},
+        )
+
+    try:
+        pdf_bytes = await file.read()
+        return await extract_businesses_from_pdf_with_gemini(pdf_bytes, safe_name, settings)
+    except GeminiServiceError as exc:
+        logger.warning("PDF extraction failed with status %s", exc.status_code)
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})

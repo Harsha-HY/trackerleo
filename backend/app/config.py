@@ -18,7 +18,7 @@ class Settings:
         )
         raw_fallbacks = os.getenv(
             "GEMINI_FALLBACK_MODELS",
-            "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-4-hydrogen",
+            "gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.8-flash,gemini-4-hydrogen",
         )
         self.gemini_fallback_models: List[str] = [
             m.strip() for m in raw_fallbacks.split(",") if m.strip()

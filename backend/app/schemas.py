@@ -147,3 +147,66 @@ class PlacesSearchResponse(BaseModel):
     counts: PlacesSearchCounts
     businesses: List[DiscoveredPlaceBusiness] = Field(default_factory=list)
     summary_notice: str
+
+
+class GeminiPdfBusinessPayload(BaseModel):
+    business_name: Optional[str] = Field(default=None)
+    contact_person: Optional[str] = Field(default=None)
+    phone: Optional[str] = Field(default=None)
+    alternate_phone: Optional[str] = Field(default=None)
+    email: Optional[str] = Field(default=None)
+    category: Optional[str] = Field(default=None)
+    sector: Optional[str] = Field(default=None)
+    address: Optional[str] = Field(default=None)
+    city: Optional[str] = Field(default=None)
+    state: Optional[str] = Field(default=None)
+    country: Optional[str] = Field(default=None)
+    website: Optional[str] = Field(default=None)
+    website_explicitly_absent: bool = Field(
+        default=False,
+        description="True ONLY if the PDF text explicitly states no website exists; false if merely blank.",
+    )
+    source_page: Optional[int] = Field(default=None)
+    additional_info: Optional[str] = Field(default=None)
+    raw_extracted_text: Optional[str] = Field(default=None)
+
+
+class GeminiPdfBatchPayload(BaseModel):
+    businesses: List[GeminiPdfBusinessPayload] = Field(default_factory=list)
+
+
+class ExtractedPdfBusiness(BaseModel):
+    temp_id: str
+    business_name: str
+    contact_person: Optional[str] = None
+    phone: Optional[str] = None
+    alternate_phone: Optional[str] = None
+    email: Optional[str] = None
+    category: Optional[str] = None
+    sector: Optional[str] = None
+    address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    country: Optional[str] = None
+    website: Optional[str] = None
+    website_status: WebsiteVerificationStatus = "Unknown"
+    source_filename: str
+    source_page: Optional[int] = None
+    additional_info: Optional[str] = None
+    raw_extracted_text: Optional[str] = None
+    flags: List[str] = Field(default_factory=list)
+
+
+class PdfExtractionResponse(BaseModel):
+    filename: str
+    file_size: int
+    total_pages: int
+    extraction_mode: Literal["gemini_text_pdf", "gemini_multimodal_pdf"] = "gemini_multimodal_pdf"
+    model_used: str
+    total_detected: int
+    extracted_count: int
+    missing_info_count: int
+    in_pdf_duplicate_count: int
+    suspicious_count: int
+    warnings: List[str] = Field(default_factory=list)
+    businesses: List[ExtractedPdfBusiness] = Field(default_factory=list)

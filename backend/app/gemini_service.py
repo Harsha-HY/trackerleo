@@ -107,7 +107,11 @@ def _is_retryable_model_error(exc: Exception) -> bool:
         token in text
         for token in (
             "503",
+            "504",
+            "502",
             "service_unavailable",
+            "gateway",
+            "deadline",
             "high demand",
             "overloaded",
             "unavailable",
@@ -135,8 +139,8 @@ def _create_client(settings: Settings, timeout_ms: int) -> genai.Client:
 def _run_with_model_fallback(settings: Settings, call_fn):
     models = _candidate_models(settings)
     per_attempt_ms = max(
-        5000,
-        int((settings.gemini_timeout_seconds * 1000) / max(1, len(models))),
+        10000,
+        min(int(settings.gemini_timeout_seconds * 1000), 30000),
     )
     client = _create_client(settings, per_attempt_ms)
 

@@ -1,11 +1,13 @@
 export type DashboardNavId =
   | 'overview'
+  | 'business-search'
+  | 'pdf-import'
+  | 'import-history'
   | 'all-leads'
   | 'priority-leads'
   | 'outreach'
   | 'analytics'
-  | 'settings'
-  | 'business-search';
+  | 'settings';
 
 export type DateRangeKey =
   | 'today'
@@ -18,10 +20,13 @@ export type DateRangeKey =
 export interface DashboardMetric {
   id:
     | 'total-businesses'
+    | 'pdf-imported'
+    | 'high-priority'
     | 'no-website'
     | 'with-website'
     | 'contacted'
     | 'interested'
+    | 'followups-due'
     | 'converted';
   label: string;
   value: number;

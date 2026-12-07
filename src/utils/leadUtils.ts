@@ -128,8 +128,23 @@ export function filterLeads(
   const query = criteria.searchQuery.trim().toLowerCase();
 
   return leads.filter((lead) => {
-    if (criteria.sector !== 'All' && lead.category !== criteria.sector) {
+    if (
+      criteria.sector !== 'All' &&
+      lead.category !== criteria.sector &&
+      lead.sector !== criteria.sector
+    ) {
       return false;
+    }
+    if (
+      criteria.location &&
+      criteria.location !== 'All' &&
+      (lead.city || lead.location) !== criteria.location
+    ) {
+      return false;
+    }
+    if (criteria.sourcePdf && criteria.sourcePdf !== 'All') {
+      const originLabel = lead.sourcePdfName || lead.searchSource || 'Unknown';
+      if (originLabel !== criteria.sourcePdf) return false;
     }
     if (criteria.websiteStatus !== 'All' && lead.websiteStatus !== criteria.websiteStatus) {
       return false;
@@ -144,10 +159,15 @@ export function filterLeads(
 
     const haystack = [
       lead.businessName,
+      lead.contactPerson ?? '',
       lead.phone ?? '',
+      lead.alternatePhone ?? '',
+      lead.email ?? '',
       lead.location,
       lead.address ?? '',
       lead.category,
+      lead.sector ?? '',
+      lead.sourcePdfName ?? '',
     ]
       .join(' ')
       .toLowerCase();
@@ -204,14 +224,18 @@ export function exportLeadsToCsv(leads: BusinessLead[], filename = 'leoaxis-busi
 
   const headers = [
     'Business Name',
+    'Contact Person',
     'Business Category',
+    'Sector',
     'Phone Number',
+    'Alternate Phone',
     'Email',
     'Location',
     'Address',
     'Website',
     'Website Status',
-    'Google Maps Source',
+    'Source PDF / Origin',
+    'Source Page',
     'Lead Priority',
     'Outreach Status',
     'Date Added',
@@ -221,14 +245,18 @@ export function exportLeadsToCsv(leads: BusinessLead[], filename = 'leoaxis-busi
   const rows = leads.map((lead) =>
     [
       lead.businessName,
+      formatFieldOrFallback(lead.contactPerson),
       lead.category,
+      formatFieldOrFallback(lead.sector),
       formatFieldOrFallback(lead.phone),
+      formatFieldOrFallback(lead.alternatePhone),
       formatFieldOrFallback(lead.email),
       lead.location,
       formatFieldOrFallback(lead.address),
       isValidHttpUrl(lead.website) ? lead.website : 'Not available',
       formatWebsiteVerificationLabel(lead.websiteStatus),
-      isValidHttpUrl(lead.googleMapsUrl) ? lead.googleMapsUrl : 'Not available',
+      lead.sourcePdfName || lead.searchSource || 'Not available',
+      lead.sourcePage ? String(lead.sourcePage) : 'Not available',
       lead.priority,
       lead.outreachStatus,
       lead.dateAdded,

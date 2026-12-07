@@ -42,9 +42,14 @@ export interface BusinessLead {
   placeId?: string | null;
   businessName: string;
   category: string;
+  sector?: string | null;
   phone: string | null;
+  alternatePhone?: string | null;
   email: string | null;
   location: string;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
   address: string | null;
   website: string | null;
   websiteStatus: LeadWebsiteStatus;
@@ -52,6 +57,10 @@ export interface BusinessLead {
   rating?: number | null;
   reviewCount?: number | null;
   searchSource?: string | null;
+  sourcePdfId?: string | null;
+  sourcePdfName?: string | null;
+  sourcePage?: number | null;
+  rawExtractedText?: string | null;
   priority: LeadPriorityLevel;
   outreachStatus: LeadOutreachStatus;
   dateAdded: string;
@@ -62,6 +71,53 @@ export interface BusinessLead {
   assignedEmployee?: string | null;
   lastContactedDate?: string | null;
   nextFollowUpDate?: string | null;
+}
+
+export type PdfImportStatus = 'uploaded' | 'extracting' | 'extracted' | 'completed' | 'failed';
+
+export interface PdfExtractedBusinessCandidate {
+  tempId: string;
+  businessName: string;
+  contactPerson: string | null;
+  phone: string | null;
+  alternatePhone: string | null;
+  email: string | null;
+  category: string | null;
+  sector: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  website: string | null;
+  websiteStatus: LeadWebsiteStatus;
+  sourceFilename: string;
+  sourcePage: number | null;
+  additionalInfo: string | null;
+  rawExtractedText: string | null;
+  flags: string[];
+  placeId: string | null;
+  duplicateOfLeadId: string | null;
+  duplicateReason: string | null;
+  duplicateAction: 'import' | 'skip' | 'update_existing';
+  selected: boolean;
+}
+
+export interface PdfImportRecord {
+  id: string;
+  filename: string;
+  fileSize: number;
+  fileStoragePath: string | null;
+  totalPages: number;
+  extractedCount: number;
+  importedCount: number;
+  duplicateCount: number;
+  failedCount: number;
+  importStatus: PdfImportStatus;
+  errorMessage: string | null;
+  extractedRecords: PdfExtractedBusinessCandidate[];
+  modelUsed?: string | null;
+  warnings?: string[];
+  createdAt: string;
 }
 
 export interface OutreachActivityRecord {
@@ -107,6 +163,8 @@ export interface WorkspaceNotification {
 export interface LeadFilterCriteria {
   searchQuery: string;
   sector: string;
+  location?: string;
+  sourcePdf?: string;
   websiteStatus: 'All' | LeadWebsiteStatus;
   priority: 'All' | LeadPriorityLevel;
   outreachStatus: 'All' | LeadOutreachStatus;

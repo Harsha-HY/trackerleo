@@ -45,6 +45,9 @@ export interface LeadManagementSettings {
   defaultLeadSorting: 'newest' | 'oldest' | 'name-asc' | 'priority-high';
   defaultPageSize: 10 | 25 | 50;
   businessCategories: string[];
+  defaultOutreachMessage: string;
+  autoSelectValidPdfRecords: boolean;
+  storeOriginalPdfInSupabase: boolean;
 }
 
 export interface NotificationSettings {

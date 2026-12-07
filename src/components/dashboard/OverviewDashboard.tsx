@@ -19,6 +19,7 @@ import { DASHBOARD_NAV_META, DATE_RANGE_OPTIONS } from '../../data/dashboardData
 import { DashboardMetric, DateRangeKey } from '../../types/dashboard';
 import { OUTREACH_STATUS_OPTIONS } from '../../types/lead';
 import { isDateInWindow, resolveDateWindow } from '../../utils/analyticsUtils';
+import { getTodayIsoDate } from '../../utils/leadUtils';
 import { ChartCard } from './ChartCard';
 import { MetricCard } from './MetricCard';
 import { PageHeader } from './PageHeader';
@@ -52,7 +53,7 @@ export function OverviewDashboard({
   globalSearch,
   onGoToBusinessSearch,
 }: OverviewDashboardProps) {
-  const { leads } = useLeadsWorkspace();
+  const { leads, followUps, pdfImports } = useLeadsWorkspace();
   const [dateRange, setDateRange] = useState<DateRangeKey>('last-7-days');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -68,10 +69,15 @@ export function OverviewDashboard({
 
   const metrics: DashboardMetric[] = useMemo(() => {
     const total = scopedLeads.length;
+    const importedFromPdf = scopedLeads.filter((l) => Boolean(l.sourcePdfName)).length;
+    const highPriority = scopedLeads.filter((l) => l.priority === 'High').length;
     const noWebsite = scopedLeads.filter((l) => l.websiteStatus === 'No Website').length;
-    const withWebsite = scopedLeads.filter((l) => l.websiteStatus === 'Has Website').length;
     const contacted = scopedLeads.filter((l) => l.outreachStatus !== 'Not Contacted').length;
     const interested = scopedLeads.filter((l) => l.outreachStatus === 'Interested').length;
+    const today = getTodayIsoDate();
+    const followUpsDue = followUps.filter(
+      (f) => f.status === 'Scheduled' && f.followUpDate <= today
+    ).length;
     const converted = scopedLeads.filter((l) => l.outreachStatus === 'Converted').length;
 
     const emptyHint = total === 0 ? 'No records yet' : `${total} total in range`;
@@ -79,24 +85,34 @@ export function OverviewDashboard({
     return [
       {
         id: 'total-businesses',
-        label: 'Total Businesses',
+        label: 'Total Leads',
         value: total,
         statusNote: emptyHint,
         tooltip: 'Total actual business records stored in your workspace.',
       },
       {
-        id: 'no-website',
-        label: 'No Website',
-        value: noWebsite,
-        statusNote: total === 0 ? 'No records yet' : 'Confirmed without website',
-        tooltip: 'Businesses confirmed to have no active website.',
+        id: 'pdf-imported',
+        label: 'Imported from PDFs',
+        value: importedFromPdf,
+        statusNote:
+          pdfImports.length === 0
+            ? 'No PDF batches yet'
+            : `${pdfImports.length} PDF batch${pdfImports.length === 1 ? '' : 'es'}`,
+        tooltip: 'Businesses imported cleanly after PDF extraction review.',
       },
       {
-        id: 'with-website',
-        label: 'With Website',
-        value: withWebsite,
-        statusNote: total === 0 ? 'No records yet' : 'Website URL identified',
-        tooltip: 'Businesses with an identified website URL.',
+        id: 'high-priority',
+        label: 'High-Priority Leads',
+        value: highPriority,
+        statusNote: total === 0 ? 'No records yet' : 'Confirmed opportunities',
+        tooltip: 'High-priority leads identified for outreach.',
+      },
+      {
+        id: 'no-website',
+        label: 'No Website (Verified)',
+        value: noWebsite,
+        statusNote: total === 0 ? 'No records yet' : 'Verified without website',
+        tooltip: 'Businesses reliably verified to have no website.',
       },
       {
         id: 'contacted',
@@ -113,6 +129,13 @@ export function OverviewDashboard({
         tooltip: 'Businesses marked as Interested.',
       },
       {
+        id: 'followups-due',
+        label: 'Follow-ups Due',
+        value: followUpsDue,
+        statusNote: followUpsDue === 0 ? 'No overdue follow-ups' : 'Scheduled today or earlier',
+        tooltip: 'Active scheduled follow-ups due on or before today.',
+      },
+      {
         id: 'converted',
         label: 'Converted',
         value: converted,
@@ -120,7 +143,7 @@ export function OverviewDashboard({
         tooltip: 'Businesses marked as Converted.',
       },
     ];
-  }, [scopedLeads]);
+  }, [scopedLeads, followUps, pdfImports.length]);
 
   const discoveryTrend = useMemo(() => {
     const map = new Map<string, { period: string; discovered: number; noWebsite: number }>();
@@ -228,8 +251,8 @@ export function OverviewDashboard({
         }
       />
 
-      {/* 6 KPI Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      {/* 8 KPI Metric Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {metrics.map((metric, index) => (
           <MetricCard key={metric.id} metric={metric} index={index} />
         ))}

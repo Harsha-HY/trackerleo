@@ -2,6 +2,7 @@ import {
   BusinessLead,
   FollowUpItem,
   OutreachActivityRecord,
+  PdfImportRecord,
   WorkspaceActivity,
 } from '../types/lead';
 
@@ -9,6 +10,7 @@ const LEADS_STORAGE_KEY = 'leoaxis_workspace_leads_v1';
 const ACTIVITY_STORAGE_KEY = 'leoaxis_workspace_activity_v1';
 const OUTREACH_STORAGE_KEY = 'leoaxis_workspace_outreach_v1';
 const FOLLOWUPS_STORAGE_KEY = 'leoaxis_workspace_followups_v1';
+const PDF_IMPORTS_STORAGE_KEY = 'leoaxis_workspace_pdf_imports_v1';
 
 function normalizeOutreachStatus(status: string): BusinessLead['outreachStatus'] {
   if (status === 'Follow-up') return 'Follow-up Required';
@@ -101,6 +103,25 @@ export function loadStoredFollowUps(): FollowUpItem[] {
 export function saveStoredFollowUps(items: FollowUpItem[]): void {
   try {
     window.localStorage.setItem(FOLLOWUPS_STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadStoredPdfImports(): PdfImportRecord[] {
+  try {
+    const raw = window.localStorage.getItem(PDF_IMPORTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveStoredPdfImports(records: PdfImportRecord[]): void {
+  try {
+    window.localStorage.setItem(PDF_IMPORTS_STORAGE_KEY, JSON.stringify(records));
   } catch {
     // Ignore storage quota errors
   }

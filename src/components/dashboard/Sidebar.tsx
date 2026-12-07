@@ -2,6 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   BarChart3,
   Building2,
+  FileSpreadsheet,
+  FileUp,
   LayoutDashboard,
   MessageSquareText,
   PanelLeftClose,
@@ -27,6 +29,8 @@ interface SidebarProps {
 
 const NAV_ITEMS: { id: DashboardNavId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'pdf-import', label: 'PDF Import', icon: FileUp },
+  { id: 'import-history', label: 'Import History', icon: FileSpreadsheet },
   { id: 'business-search', label: 'Business Search', icon: Search },
   { id: 'all-leads', label: 'All Leads', icon: Building2 },
   { id: 'priority-leads', label: 'Priority Leads', icon: Star },
