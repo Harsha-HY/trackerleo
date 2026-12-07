@@ -3,12 +3,14 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
   Copy,
+  Edit3,
   ExternalLink,
   MapPin,
   Save,
   Trash2,
   X,
 } from 'lucide-react';
+import { UpdateLeadDetailsInput } from '../../context/LeadsContext';
 import {
   BusinessLead,
   LeadOutreachStatus,
@@ -34,6 +36,7 @@ interface LeadDetailDrawerProps {
   ) => void;
   onChangeOutreachStatus: (id: string, status: LeadOutreachStatus) => void;
   onSaveNotes: (id: string, notes: string) => void;
+  onUpdateDetails?: (id: string, patch: UpdateLeadDetailsInput) => void;
   onRequestDelete: (lead: BusinessLead) => void;
 }
 
@@ -46,16 +49,41 @@ export function LeadDetailDrawer({
   onChangeWebsiteVerification,
   onChangeOutreachStatus,
   onSaveNotes,
+  onUpdateDetails,
   onRequestDelete,
 }: LeadDetailDrawerProps) {
   const [notesDraft, setNotesDraft] = useState('');
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [notesSaved, setNotesSaved] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editDraft, setEditDraft] = useState<UpdateLeadDetailsInput | null>(null);
 
   useEffect(() => {
     setNotesDraft(lead?.notes ?? '');
     setNotesSaved(false);
     setCopiedPhone(false);
+    setIsEditing(false);
+    if (lead) {
+      setEditDraft({
+        businessName: lead.businessName,
+        contactPerson: lead.contactPerson ?? null,
+        phone: lead.phone,
+        alternatePhone: lead.alternatePhone ?? null,
+        email: lead.email,
+        category: lead.category,
+        sector: lead.sector ?? null,
+        address: lead.address,
+        city: lead.city ?? null,
+        state: lead.state ?? null,
+        country: lead.country ?? null,
+        website: lead.website,
+        websiteStatus: lead.websiteStatus,
+        priority: lead.priority,
+        notes: lead.notes,
+      });
+    } else {
+      setEditDraft(null);
+    }
   }, [lead]);
 
   useEffect(() => {
@@ -82,6 +110,12 @@ export function LeadDetailDrawer({
     onSaveNotes(lead.id, notesDraft);
     setNotesSaved(true);
     window.setTimeout(() => setNotesSaved(false), 1800);
+  };
+
+  const handleSaveEditDetails = () => {
+    if (!lead || !editDraft || !onUpdateDetails) return;
+    onUpdateDetails(lead.id, editDraft);
+    setIsEditing(false);
   };
 
   return (
@@ -124,18 +158,208 @@ export function LeadDetailDrawer({
                   Discovered {formatFieldOrFallback(lead.dateAdded)}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close business detail drawer"
-                className="grid place-items-center h-9 w-9 shrink-0 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#0d0d0d] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {onUpdateDetails && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing((prev) => !prev)}
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12px] font-semibold cursor-pointer ${
+                      isEditing
+                        ? 'bg-[#0099ff] text-white'
+                        : 'border border-[#e3e3e3] bg-white text-[#0d0d0d] hover:bg-[#f4f6f8]'
+                    }`}
+                  >
+                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{isEditing ? 'Cancel Edit' : 'Edit'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close business detail drawer"
+                  className="grid place-items-center h-9 w-9 shrink-0 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#0d0d0d] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+              {isEditing && editDraft ? (
+                <div className="rounded-2xl border border-[#0099ff]/30 bg-[#f8fbff] p-4 space-y-3">
+                  <p className="text-[12px] font-semibold text-[#0d0d0d]">
+                    Edit Business Details
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[12px]">
+                    <label className="sm:col-span-2 block">
+                      <span className="block text-[#575757] mb-1">Business Name</span>
+                      <input
+                        type="text"
+                        value={editDraft.businessName}
+                        onChange={(e) =>
+                          setEditDraft({ ...editDraft, businessName: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-[#e3e3e3] bg-white px-2.5 py-1.5"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-[#575757] mb-1">Contact Person</span>
+                      <input
+                        type="text"
+                        value={editDraft.contactPerson ?? ''}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            contactPerson: e.target.value.trim() || null,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#e3e3e3] bg-white px-2.5 py-1.5"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-[#575757] mb-1">Phone</span>
+                      <input
+                        type="text"
+                        value={editDraft.phone ?? ''}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            phone: e.target.value || null,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#e3e3e3] bg-white px-2.5 py-1.5 font-mono"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-[#575757] mb-1">Alt Phone</span>
+                      <input
+                        type="text"
+                        value={editDraft.alternatePhone ?? ''}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            alternatePhone: e.target.value || null,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#e3e3e3] bg-white px-2.5 py-1.5 font-mono"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-[#575757] mb-1">Email</span>
+                      <input
+                        type="email"
+                        value={editDraft.email ?? ''}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            email: e.target.value.trim() || null,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#e3e3e3] bg-white px-2.5 py-1.5"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-[#575757] mb-1">Category</span>
+                      <input
+                        type="text"
+                        value={editDraft.category}
+                        onChange={(e) =>
+                          setEditDraft({ ...editDraft, category: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-[#e3e3e3] bg-white px-2.5 py-1.5"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-[#575757] mb-1">Sector</span>
+                      <input
+                        type="text"
+                        value={editDraft.sector ?? ''}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            sector: e.target.value.trim() || null,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#e3e3e3] bg-white px-2.5 py-1.5"
+                      />
+                    </label>
+                    <label className="sm:col-span-2 block">
+                      <span className="block text-[#575757] mb-1">Website URL</span>
+                      <input
+                        type="text"
+                        value={editDraft.website ?? ''}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            website: e.target.value.trim() || null,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#e3e3e3] bg-white px-2.5 py-1.5"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-[#575757] mb-1">City</span>
+                      <input
+                        type="text"
+                        value={editDraft.city ?? ''}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            city: e.target.value.trim() || null,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#e3e3e3] bg-white px-2.5 py-1.5"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-[#575757] mb-1">State</span>
+                      <input
+                        type="text"
+                        value={editDraft.state ?? ''}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            state: e.target.value.trim() || null,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#e3e3e3] bg-white px-2.5 py-1.5"
+                      />
+                    </label>
+                    <label className="sm:col-span-2 block">
+                      <span className="block text-[#575757] mb-1">Address</span>
+                      <input
+                        type="text"
+                        value={editDraft.address ?? ''}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            address: e.target.value.trim() || null,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#e3e3e3] bg-white px-2.5 py-1.5"
+                      />
+                    </label>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditing(false)}
+                      className="rounded-full border border-[#e3e3e3] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#575757] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveEditDetails}
+                      className="rounded-full bg-[#0d0d0d] px-4 py-1.5 text-[12px] font-semibold text-white hover:bg-[#0099ff] cursor-pointer"
+                    >
+                      Save Business Changes
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
               {/* Verification & Classification */}
               <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#e3e3e3] bg-[#f9fafb] p-4">
                 <div>
@@ -152,6 +376,29 @@ export function LeadDetailDrawer({
 
               {/* Core Contact & Location Details */}
               <dl className="space-y-3.5 text-[13.5px]">
+                <div className="flex items-start justify-between gap-3 py-2 border-b border-[#f1f3f5]">
+                  <dt className="text-[#64748b] shrink-0">Contact Person</dt>
+                  <dd className="text-right font-medium text-[#0d0d0d]">
+                    {formatFieldOrFallback(lead.contactPerson)}
+                  </dd>
+                </div>
+
+                <div className="flex items-start justify-between gap-3 py-2 border-b border-[#f1f3f5]">
+                  <dt className="text-[#64748b] shrink-0">Sector</dt>
+                  <dd className="text-right font-medium text-[#0d0d0d]">
+                    {formatFieldOrFallback(lead.sector ?? lead.category)}
+                  </dd>
+                </div>
+
+                <div className="flex items-start justify-between gap-3 py-2 border-b border-[#f1f3f5]">
+                  <dt className="text-[#64748b] shrink-0">Source PDF / Origin</dt>
+                  <dd className="text-right font-medium text-[#0d0d0d]">
+                    {lead.sourcePdfName
+                      ? `${lead.sourcePdfName}${lead.sourcePage ? ` (p.${lead.sourcePage})` : ''}`
+                      : formatFieldOrFallback(lead.searchSource)}
+                  </dd>
+                </div>
+
                 <div className="flex items-start justify-between gap-3 py-2 border-b border-[#f1f3f5]">
                   <dt className="text-[#64748b] shrink-0">Phone</dt>
                   <dd className="text-right font-medium text-[#0d0d0d] flex items-center gap-2">
@@ -316,7 +563,7 @@ export function LeadDetailDrawer({
                     Notes
                   </label>
                   <span className="text-[11px] text-[#8a8a8a]">
-                    Local session state (no backend yet)
+                    Synced with active workspace
                   </span>
                 </div>
                 <textarea

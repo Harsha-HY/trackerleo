@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   BarChart3,
   Building2,
+  FileSpreadsheet,
+  FileUp,
   MessageSquareText,
   Search,
   Settings,
@@ -27,6 +29,24 @@ const SECTION_CONFIG: Record<
     stageLabel: string;
   }
 > = {
+  'pdf-import': {
+    icon: FileUp,
+    stageLabel: 'AI PDF Pipeline Ready',
+    highlights: [
+      'Multi-PDF drag-and-drop extraction via Gemini AI',
+      'Mandatory inline editing & duplicate resolution',
+      'Direct confirmed import into All Business Leads',
+    ],
+  },
+  'import-history': {
+    icon: FileSpreadsheet,
+    stageLabel: 'PDF Audit Trail Ready',
+    highlights: [
+      'Track extracted, imported & duplicate batch counts',
+      'Inspect linked business leads per uploaded PDF',
+      'Retry failed files or remove logs safely',
+    ],
+  },
   'business-search': {
     icon: Search,
     stageLabel: 'Placeholder • Upcoming Prompt',

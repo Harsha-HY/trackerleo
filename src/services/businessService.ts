@@ -151,6 +151,25 @@ export const businessService = {
     return this.update(businessId, { notes });
   },
 
+  async bulkCreate(inputs: CreateBusinessInput[]): Promise<ServiceResult<BusinessRow[]>> {
+    const client = requireSupabaseClient();
+    if (!client) return fail('NOT_CONFIGURED', 'Supabase is not configured.');
+    if (inputs.length === 0) return ok([]);
+
+    try {
+      const { data, error } = await client
+        .from('businesses')
+        .insert(inputs)
+        .select('*');
+
+      if (error) return fail('DATABASE_ERROR', error.message);
+      return ok(data ?? []);
+    } catch (err) {
+      const normalized = normalizeSupabaseError(err, 'Failed to bulk import businesses.');
+      return fail(normalized.code, normalized.message);
+    }
+  },
+
   async remove(businessId: string): Promise<ServiceResult<null>> {
     const client = requireSupabaseClient();
     if (!client) return fail('NOT_CONFIGURED', 'Supabase is not configured.');

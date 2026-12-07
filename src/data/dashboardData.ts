@@ -53,6 +53,18 @@ export const DASHBOARD_NAV_META: Record<
     description:
       'Describe the businesses you want to discover in plain language. Gemini structures your search intent before discovery.',
   },
+  'pdf-import': {
+    title: 'AI PDF Lead Import',
+    breadcrumb: 'PDF Import',
+    description:
+      'Upload business directory PDFs, extract structured records with Gemini AI, review duplicates, and import verified leads.',
+  },
+  'import-history': {
+    title: 'PDF Import History',
+    breadcrumb: 'Import History',
+    description:
+      'Inspect processed PDF batches, extracted vs. imported counts, retry failed files, and audit source traceability.',
+  },
 };
 
 export const WORKSPACE_ACCOUNT = {

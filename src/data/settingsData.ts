@@ -94,6 +94,10 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsState = {
     defaultLeadSorting: 'newest',
     defaultPageSize: 10,
     businessCategories: ['Healthcare', 'Restaurants', 'Education', 'Real Estate', 'Travel', 'Retail'],
+    defaultOutreachMessage:
+      'Hello {{businessName}} team, I reviewed your business listing and noticed an opportunity to strengthen your online presence with a fast, mobile-ready website. Would you be open to a quick 10-minute chat this week?',
+    autoSelectValidPdfRecords: true,
+    storeOriginalPdfInSupabase: true,
   },
   notifications: {
     followUpReminders: true,

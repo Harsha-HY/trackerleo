@@ -48,6 +48,8 @@ interface AllLeadsPanelProps {
 const DEFAULT_FILTERS: LeadFilterCriteria = {
   searchQuery: '',
   sector: 'All',
+  location: 'All',
+  sourcePdf: 'All',
   websiteStatus: 'All',
   priority: 'All',
   outreachStatus: 'All',
@@ -61,6 +63,7 @@ export function AllLeadsPanel({
 }: AllLeadsPanelProps) {
   const {
     leads,
+    updateLeadDetails,
     updateLeadPriority,
     updateLeadWebsiteVerification,
     updateLeadOutreachStatus,
@@ -95,7 +98,25 @@ export function AllLeadsPanel({
   }, [leads]);
 
   const sectorOptions = useMemo(() => {
-    const unique = Array.from(new Set(leads.map((l) => l.category).filter(Boolean)));
+    const unique = Array.from(
+      new Set(leads.flatMap((l) => [l.category, l.sector]).filter(Boolean) as string[])
+    );
+    return ['All', ...unique.sort()];
+  }, [leads]);
+
+  const locationOptions = useMemo(() => {
+    const unique = Array.from(
+      new Set(leads.map((l) => l.city || l.location).filter(Boolean) as string[])
+    );
+    return ['All', ...unique.sort()];
+  }, [leads]);
+
+  const sourcePdfOptions = useMemo(() => {
+    const unique = Array.from(
+      new Set(
+        leads.map((l) => l.sourcePdfName || l.searchSource || 'Unknown').filter(Boolean) as string[]
+      )
+    );
     return ['All', ...unique.sort()];
   }, [leads]);
 
@@ -127,6 +148,8 @@ export function AllLeadsPanel({
   const hasActiveFilters =
     filters.searchQuery.trim() !== '' ||
     filters.sector !== 'All' ||
+    (filters.location ?? 'All') !== 'All' ||
+    (filters.sourcePdf ?? 'All') !== 'All' ||
     filters.websiteStatus !== 'All' ||
     filters.priority !== 'All' ||
     filters.outreachStatus !== 'All';
@@ -342,6 +365,40 @@ export function AllLeadsPanel({
           </div>
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <select
+            aria-label="Filter by location"
+            value={filters.location ?? 'All'}
+            onChange={(e) => {
+              setFilters((prev) => ({ ...prev, location: e.target.value }));
+              setPage(1);
+            }}
+            className="w-full rounded-xl border border-[#e3e3e3] bg-[#f8fafc] px-3 py-2 text-[13px] text-[#0d0d0d] focus:border-[#0099ff] focus:bg-white focus:outline-none"
+          >
+            {locationOptions.map((loc) => (
+              <option key={loc} value={loc}>
+                {loc === 'All' ? 'All Locations' : loc}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by source PDF or discovery source"
+            value={filters.sourcePdf ?? 'All'}
+            onChange={(e) => {
+              setFilters((prev) => ({ ...prev, sourcePdf: e.target.value }));
+              setPage(1);
+            }}
+            className="w-full rounded-xl border border-[#e3e3e3] bg-[#f8fafc] px-3 py-2 text-[13px] text-[#0d0d0d] focus:border-[#0099ff] focus:bg-white focus:outline-none"
+          >
+            {sourcePdfOptions.map((src) => (
+              <option key={src} value={src}>
+                {src === 'All' ? 'All Sources / PDFs' : src}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px] text-[#575757]">
           <span>
             Showing <strong className="text-[#0d0d0d]">{filteredLeads.length}</strong> of{' '}
@@ -420,7 +477,8 @@ export function AllLeadsPanel({
                       <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
                     </button>
                   </th>
-                  <th className="py-3.5 px-3">Business Category</th>
+                  <th className="py-3.5 px-3">Contact Person</th>
+                  <th className="py-3.5 px-3">Category / Sector</th>
                   <th className="py-3.5 px-3">Phone Number</th>
                   <th className="py-3.5 px-3">Email</th>
                   <th className="py-3.5 px-3">
@@ -436,7 +494,7 @@ export function AllLeadsPanel({
                   <th className="py-3.5 px-3">Address</th>
                   <th className="py-3.5 px-3">Website</th>
                   <th className="py-3.5 px-3">Website Status</th>
-                  <th className="py-3.5 px-3">Google Maps Source</th>
+                  <th className="py-3.5 px-3">Source / Origin</th>
                   <th className="py-3.5 px-3">
                     <button
                       type="button"
@@ -472,7 +530,13 @@ export function AllLeadsPanel({
                       {lead.businessName}
                     </td>
                     <td className="py-3.5 px-3 text-[#575757]">
-                      {formatFieldOrFallback(lead.category)}
+                      {formatFieldOrFallback(lead.contactPerson)}
+                    </td>
+                    <td className="py-3.5 px-3 text-[#575757]">
+                      <div>{formatFieldOrFallback(lead.category)}</div>
+                      {lead.sector && lead.sector !== lead.category && (
+                        <div className="text-[11px] text-[#737373]">{lead.sector}</div>
+                      )}
                     </td>
                     <td className="py-3.5 px-3 text-[#575757]">
                       <div className="flex items-center gap-1.5">
@@ -522,7 +586,12 @@ export function AllLeadsPanel({
                       <StatusBadge value={formatWebsiteVerificationLabel(lead.websiteStatus)} />
                     </td>
                     <td className="py-3.5 px-3" onClick={(e) => e.stopPropagation()}>
-                      {isValidHttpUrl(lead.googleMapsUrl) ? (
+                      {lead.sourcePdfName ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#f4f6f8] px-2.5 py-0.5 text-[11px] font-medium text-[#0d0d0d]">
+                          {lead.sourcePdfName}
+                          {lead.sourcePage ? ` p.${lead.sourcePage}` : ''}
+                        </span>
+                      ) : isValidHttpUrl(lead.googleMapsUrl) ? (
                         <a
                           href={lead.googleMapsUrl}
                           target="_blank"
@@ -533,7 +602,9 @@ export function AllLeadsPanel({
                           <span>Maps Link</span>
                         </a>
                       ) : (
-                        <span className="text-[#737373]">Not available</span>
+                        <span className="text-[#737373]">
+                          {lead.searchSource || 'Not available'}
+                        </span>
                       )}
                     </td>
                     <td className="py-3.5 px-3" onClick={(e) => e.stopPropagation()}>
@@ -648,6 +719,7 @@ export function AllLeadsPanel({
         onChangeWebsiteVerification={updateLeadWebsiteVerification}
         onChangeOutreachStatus={updateLeadOutreachStatus}
         onSaveNotes={updateLeadNotes}
+        onUpdateDetails={updateLeadDetails}
         onRequestDelete={(lead) => setPendingDeleteLead(lead)}
       />
 

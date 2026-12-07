@@ -3,20 +3,26 @@ import { motion } from 'framer-motion';
 import {
   Award,
   Building2,
+  CalendarClock,
   CheckCircle2,
+  FileUp,
   Globe,
   Info,
   MessageSquare,
   Sparkles,
+  Star,
 } from 'lucide-react';
 import { DashboardMetric } from '../../types/dashboard';
 
 const METRIC_ICONS: Record<DashboardMetric['id'], typeof Building2> = {
   'total-businesses': Building2,
+  'pdf-imported': FileUp,
+  'high-priority': Star,
   'no-website': Globe,
   'with-website': CheckCircle2,
   contacted: MessageSquare,
   interested: Sparkles,
+  'followups-due': CalendarClock,
   converted: Award,
 };
 
@@ -27,6 +33,14 @@ const METRIC_ACCENTS: Record<
   'total-businesses': {
     iconBg: 'bg-[#0099ff]/10',
     iconColor: 'text-[#0099ff]',
+  },
+  'pdf-imported': {
+    iconBg: 'bg-sky-500/10',
+    iconColor: 'text-sky-600',
+  },
+  'high-priority': {
+    iconBg: 'bg-violet-500/10',
+    iconColor: 'text-violet-600',
   },
   'no-website': {
     iconBg: 'bg-amber-500/10',
@@ -43,6 +57,10 @@ const METRIC_ACCENTS: Record<
   interested: {
     iconBg: 'bg-sky-500/10',
     iconColor: 'text-sky-600',
+  },
+  'followups-due': {
+    iconBg: 'bg-rose-500/10',
+    iconColor: 'text-rose-600',
   },
   converted: {
     iconBg: 'bg-teal-500/10',

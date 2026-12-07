@@ -88,6 +88,43 @@ export interface PlacesSearchResponse {
   summary_notice: string;
 }
 
+export interface ExtractedPdfBusiness {
+  temp_id: string;
+  business_name: string;
+  contact_person: string | null;
+  phone: string | null;
+  alternate_phone: string | null;
+  email: string | null;
+  category: string | null;
+  sector: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  website: string | null;
+  website_status: 'Has Website' | 'No Website' | 'Unknown';
+  source_filename: string;
+  source_page: number | null;
+  additional_info: string | null;
+  raw_extracted_text: string | null;
+  flags: string[];
+}
+
+export interface PdfExtractionResponse {
+  filename: string;
+  file_size: number;
+  total_pages: number;
+  extraction_mode: 'gemini_text_pdf' | 'gemini_multimodal_pdf';
+  model_used: string;
+  total_detected: number;
+  extracted_count: number;
+  missing_info_count: number;
+  in_pdf_duplicate_count: number;
+  suspicious_count: number;
+  warnings: string[];
+  businesses: ExtractedPdfBusiness[];
+}
+
 export interface BackendHealthStatus {
   status: 'ok';
   gemini_configured: boolean;
@@ -212,4 +249,53 @@ export async function searchBusinessesWithPlaces(
     request,
     'The Google Places API search request timed out. Please try again.'
   );
+}
+
+export async function extractPdfLeads(
+  file: File
+): Promise<ApiCallResult<PdfExtractionResponse>> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 90000);
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/pdf/extract`, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      let detail = `PDF extraction failed with status ${response.status}.`;
+      try {
+        const body = (await response.json()) as { detail?: unknown };
+        if (typeof body.detail === 'string' && body.detail.trim()) {
+          detail = body.detail;
+        }
+      } catch {
+        // Fallback status text
+      }
+      return { ok: false, error: detail, statusCode: response.status };
+    }
+
+    const data = (await response.json()) as PdfExtractionResponse;
+    return { ok: true, data };
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return {
+        ok: false,
+        error: 'PDF extraction timed out. Try a smaller PDF or retry extraction.',
+      };
+    }
+    return {
+      ok: false,
+      error:
+        'Could not reach the LeoAxis FastAPI backend. Ensure the backend server is running on ' +
+        API_BASE_URL +
+        '.',
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
 }

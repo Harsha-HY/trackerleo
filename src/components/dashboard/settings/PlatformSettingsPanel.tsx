@@ -11,6 +11,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
+import { useLeadsWorkspace } from '../../../context/LeadsContext';
 import { DASHBOARD_NAV_META } from '../../../data/dashboardData';
 import { SETTINGS_NAV_ITEMS } from '../../../data/settingsData';
 import { SettingsTabId } from '../../../types/settings';
@@ -47,7 +48,15 @@ const TAB_ICONS: Record<SettingsTabId, typeof SlidersHorizontal> = {
 
 export function PlatformSettingsPanel() {
   const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
+  const { storageMode, supabaseStatus } = useLeadsWorkspace();
   const meta = DASHBOARD_NAV_META.settings;
+
+  const badgeText =
+    storageMode === 'supabase'
+      ? 'Supabase Connected'
+      : supabaseStatus === 'auth-required'
+        ? 'Local Mode • Sign In for Supabase'
+        : 'Local Workspace Mode';
 
   const renderSection = () => {
     switch (activeTab) {
@@ -79,7 +88,7 @@ export function PlatformSettingsPanel() {
       <PageHeader
         title={meta.title}
         subtitle={meta.description}
-        badgeText="Local Preferences • No Backend Connected"
+        badgeText={badgeText}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

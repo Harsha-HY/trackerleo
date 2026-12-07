@@ -8,6 +8,8 @@ import { AppLayout } from './AppLayout';
 import { BusinessSearchPanel } from './BusinessSearchPanel';
 import { OutreachManagementPanel } from './OutreachManagementPanel';
 import { OverviewDashboard } from './OverviewDashboard';
+import { PdfImportHistoryPanel } from './PdfImportHistoryPanel';
+import { PdfImportPanel } from './PdfImportPanel';
 import { PriorityLeadsPanel } from './PriorityLeadsPanel';
 import { SupabaseAuthCard } from './SupabaseAuthCard';
 import { PlatformSettingsPanel } from './settings/PlatformSettingsPanel';
@@ -30,6 +32,10 @@ export function DashboardWorkspace({ onExitDashboard }: DashboardWorkspaceProps)
             onGoToBusinessSearch={() => setActiveNav('business-search')}
           />
         );
+      case 'pdf-import':
+        return <PdfImportPanel onNavigate={setActiveNav} />;
+      case 'import-history':
+        return <PdfImportHistoryPanel onNavigate={setActiveNav} />;
       case 'business-search':
         return <BusinessSearchPanel />;
       case 'all-leads':

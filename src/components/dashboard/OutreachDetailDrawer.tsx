@@ -4,7 +4,9 @@ import {
   Calendar,
   Check,
   Copy,
+  Mail,
   MessageSquare,
+  Phone,
   PlusCircle,
   Save,
   X,
@@ -163,6 +165,26 @@ export function OutreachDetailDrawer({
                 <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add Outreach Activity</span>
               </button>
+
+              {lead.phone && (
+                <a
+                  href={`tel:${lead.phone.replace(/[^+\d]/g, '')}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#e3e3e3] bg-white hover:bg-[#f4f6f8] text-[#0d0d0d] text-[12.5px] font-semibold px-3.5 py-2 transition-colors"
+                >
+                  <Phone className="h-3.5 w-3.5 text-[#0099ff]" aria-hidden="true" />
+                  <span>Call</span>
+                </a>
+              )}
+
+              {lead.email && (
+                <a
+                  href={`mailto:${lead.email}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#e3e3e3] bg-white hover:bg-[#f4f6f8] text-[#0d0d0d] text-[12.5px] font-semibold px-3.5 py-2 transition-colors"
+                >
+                  <Mail className="h-3.5 w-3.5 text-[#0099ff]" aria-hidden="true" />
+                  <span>Email</span>
+                </a>
+              )}
 
               <button
                 type="button"

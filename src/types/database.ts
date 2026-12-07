@@ -9,6 +9,7 @@ import {
 export type WorkspaceRole = 'owner' | 'admin' | 'member';
 export type SearchExecutionStatus = 'pending' | 'completed' | 'failed';
 export type WebsiteVerificationStatus = 'Verified' | 'Not verified';
+export type PdfImportRowStatus = 'uploaded' | 'extracting' | 'extracted' | 'completed' | 'failed';
 
 export type ProfileRow = {
   id: string;
@@ -44,12 +45,15 @@ export type BusinessRow = {
   place_id: string | null;
   business_name: string;
   business_category: string;
+  contact_person: string | null;
   phone: string | null;
+  alternate_phone: string | null;
   email: string | null;
   address: string | null;
   city: string | null;
   state: string | null;
   country: string | null;
+  sector: string | null;
   website_url: string | null;
   website_status: LeadWebsiteStatus;
   website_verification_status: WebsiteVerificationStatus;
@@ -60,8 +64,31 @@ export type BusinessRow = {
   outreach_status: LeadOutreachStatus;
   notes: string;
   source: string | null;
+  source_pdf_id: string | null;
+  source_pdf_name: string | null;
+  source_page: number | null;
+  raw_extracted_text: string | null;
   source_retrieved_at: string | null;
   assigned_to: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PdfImportRow = {
+  id: string;
+  workspace_id: string;
+  user_id: string | null;
+  filename: string;
+  file_size: number;
+  file_storage_path: string | null;
+  total_pages: number;
+  extracted_count: number;
+  imported_count: number;
+  duplicate_count: number;
+  failed_count: number;
+  import_status: PdfImportRowStatus;
+  error_message: string | null;
+  extracted_records: unknown[];
   created_at: string;
   updated_at: string;
 };
@@ -147,6 +174,12 @@ export type Database = {
         Row: SearchRow;
         Insert: Omit<SearchRow, 'id' | 'created_at'> & { id?: string };
         Update: Partial<Omit<SearchRow, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      pdf_imports: {
+        Row: PdfImportRow;
+        Insert: Omit<PdfImportRow, 'id' | 'created_at' | 'updated_at'> & { id?: string };
+        Update: Partial<Omit<PdfImportRow, 'id' | 'created_at' | 'updated_at'>>;
         Relationships: [];
       };
       outreach_activities: {

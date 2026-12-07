@@ -4,11 +4,14 @@ import {
   BusinessRow,
   FollowUpRow,
   OutreachActivityRow,
+  PdfImportRow,
 } from '../types/database';
 import {
   BusinessLead,
   FollowUpItem,
   OutreachActivityRecord,
+  PdfExtractedBusinessCandidate,
+  PdfImportRecord,
   WorkspaceActivity,
 } from '../types/lead';
 
@@ -71,9 +74,15 @@ export function mapBusinessRowToLead(row: BusinessRow): BusinessLead {
     placeId: row.place_id,
     businessName: row.business_name,
     category: row.business_category,
+    sector: row.sector,
+    contactPerson: row.contact_person,
     phone: row.phone,
+    alternatePhone: row.alternate_phone,
     email: row.email,
     location: locationParts.join(', ') || 'Not available',
+    city: row.city,
+    state: row.state,
+    country: row.country,
     address: row.address,
     website: row.website_url,
     websiteStatus: row.website_status,
@@ -81,10 +90,34 @@ export function mapBusinessRowToLead(row: BusinessRow): BusinessLead {
     rating: row.rating,
     reviewCount: row.review_count,
     searchSource: row.source,
+    sourcePdfId: row.source_pdf_id,
+    sourcePdfName: row.source_pdf_name,
+    sourcePage: row.source_page,
+    rawExtractedText: row.raw_extracted_text,
     priority: row.lead_priority,
     outreachStatus: row.outreach_status,
     dateAdded: row.created_at.slice(0, 10),
     notes: row.notes ?? '',
+  };
+}
+
+export function mapPdfImportRowToRecord(row: PdfImportRow): PdfImportRecord {
+  return {
+    id: row.id,
+    filename: row.filename,
+    fileSize: Number(row.file_size) || 0,
+    fileStoragePath: row.file_storage_path,
+    totalPages: row.total_pages,
+    extractedCount: row.extracted_count,
+    importedCount: row.imported_count,
+    duplicateCount: row.duplicate_count,
+    failedCount: row.failed_count,
+    importStatus: row.import_status,
+    errorMessage: row.error_message,
+    extractedRecords: Array.isArray(row.extracted_records)
+      ? (row.extracted_records as PdfExtractedBusinessCandidate[])
+      : [],
+    createdAt: row.created_at,
   };
 }
 
