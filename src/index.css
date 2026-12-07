@@ -1,0 +1,165 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "TASA Orbiter", "Geist", system-ui, sans-serif;
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+
+  --color-leo-blue: #0099ff;
+  --color-leo-blue-deep: #0077ff;
+  --color-leo-ink: #0d0d0d;
+  --color-leo-surface: #f1f1f1;
+  --color-leo-card: #ffffff;
+  --color-leo-muted: #575757;
+  --color-leo-line: #e3e3e3;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 96px;
+    font-family: var(--font-sans);
+  }
+
+  body {
+    overflow-x: hidden;
+    background-color: #f1f1f1;
+    color: #0d0d0d;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+.font-display-leo {
+  font-family: var(--font-display);
+}
+
+.font-serif-accent {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.perspective-scene {
+  perspective: 1400px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+/* Subtle dot-grid texture for dark architectural bands */
+.bg-dot-grid-dark {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.bg-dot-grid-light {
+  background-image: radial-gradient(rgba(13, 13, 13, 0.07) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+@keyframes subtlePulseGlow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.04);
+  }
+}
+
+.animate-soft-glow {
+  animation: subtlePulseGlow 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-soft-glow {
+    animation: none;
+  }
+}
+
+/* Dashboard Theme & Density Overrides (scoped strictly to dashboard shell) */
+[data-dashboard-theme="dark"] {
+  background-color: #0b0d12;
+  color: #f3f4f6;
+}
+
+[data-dashboard-theme="dark"] aside > div,
+[data-dashboard-theme="dark"] header.sticky {
+  background-color: #11141c !important;
+  border-color: #232836 !important;
+  color: #f3f4f6;
+}
+
+[data-dashboard-theme="dark"] section,
+[data-dashboard-theme="dark"] article,
+[data-dashboard-theme="dark"] .bg-white {
+  background-color: #141822 !important;
+  border-color: #252b3b !important;
+  color: #f3f4f6 !important;
+}
+
+[data-dashboard-theme="dark"] .bg-\[\#fafbfc\],
+[data-dashboard-theme="dark"] .bg-\[\#f9fafb\],
+[data-dashboard-theme="dark"] .bg-\[\#f8fafc\],
+[data-dashboard-theme="dark"] .bg-\[\#f7f8fa\],
+[data-dashboard-theme="dark"] .bg-\[\#f4f6f8\],
+[data-dashboard-theme="dark"] .bg-\[\#f1f5f9\] {
+  background-color: #1b202d !important;
+  border-color: #2b3245 !important;
+}
+
+[data-dashboard-theme="dark"] .text-\[\#0d0d0d\] {
+  color: #f3f4f6 !important;
+}
+
+[data-dashboard-theme="dark"] .text-\[\#575757\],
+[data-dashboard-theme="dark"] .text-\[\#64748b\],
+[data-dashboard-theme="dark"] .text-\[\#737373\],
+[data-dashboard-theme="dark"] .text-\[\#8a8a8a\] {
+  color: #9ca3af !important;
+}
+
+[data-dashboard-theme="dark"] .border-\[\#e3e3e3\],
+[data-dashboard-theme="dark"] .border-\[\#ececec\],
+[data-dashboard-theme="dark"] .border-\[\#e5e7eb\],
+[data-dashboard-theme="dark"] .border-\[\#f1f1f1\],
+[data-dashboard-theme="dark"] .border-\[\#f1f3f5\] {
+  border-color: #252b3b !important;
+}
+
+[data-dashboard-theme="dark"] input,
+[data-dashboard-theme="dark"] select,
+[data-dashboard-theme="dark"] textarea {
+  background-color: #0f131b !important;
+  border-color: #2e3649 !important;
+  color: #f3f4f6 !important;
+}
+
+[data-dashboard-theme="dark"] table thead tr {
+  background-color: #181d29 !important;
+}
+
+[data-dashboard-theme="dark"] table tbody tr:hover {
+  background-color: #1c2230 !important;
+}
+
+[data-dashboard-density="compact"] main {
+  padding-top: 1rem !important;
+  padding-bottom: 1rem !important;
+}
+
+[data-dashboard-density="compact"] main .space-y-6 {
+  row-gap: 1rem !important;
+}
+
+[data-dashboard-density="compact"] main .p-5,
+[data-dashboard-density="compact"] main .p-6 {
+  padding: 1rem !important;
+}
