@@ -9,6 +9,7 @@ import { BusinessSearchPanel } from './BusinessSearchPanel';
 import { OutreachManagementPanel } from './OutreachManagementPanel';
 import { OverviewDashboard } from './OverviewDashboard';
 import { PriorityLeadsPanel } from './PriorityLeadsPanel';
+import { SupabaseAuthCard } from './SupabaseAuthCard';
 import { PlatformSettingsPanel } from './settings/PlatformSettingsPanel';
 
 interface DashboardWorkspaceProps {
@@ -86,6 +87,8 @@ export function DashboardWorkspace({ onExitDashboard }: DashboardWorkspaceProps)
           </button>
         </div>
       )}
+
+      <SupabaseAuthCard />
 
       {isLoading ? (
         <div className="rounded-3xl border border-[#e3e3e3] bg-white p-12 text-center space-y-3">
