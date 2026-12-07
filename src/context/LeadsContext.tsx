@@ -17,7 +17,7 @@ import {
   saveStoredLeads,
   saveStoredOutreachActivities,
 } from '../data/leadsRepository';
-import { isSupabaseConfigured } from '../lib/supabaseClient';
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient';
 import {
   activityService,
   businessService,
@@ -98,7 +98,9 @@ interface LeadsContextValue {
   syncError: string | null;
   storageMode: 'local' | 'supabase';
   supabaseStatus: SupabaseConnectionState;
+  userEmail: string | null;
   refreshWorkspaceData: () => Promise<void>;
+  signOutSupabase: () => Promise<void>;
   saveDiscoveredLead: (input: SaveDiscoveredLeadInput) => Promise<SaveDiscoveredLeadResult>;
   updateLeadPriority: (id: string, priority: LeadPriorityLevel) => void;
   updateLeadWebsiteVerification: (
@@ -173,6 +175,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseConnectionState>(
     isSupabaseConfigured ? 'auth-required' : 'not-configured'
   );
@@ -183,6 +186,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   const refreshWorkspaceData = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setSupabaseStatus('not-configured');
+      setUserEmail(null);
       setIsLoading(false);
       return;
     }
@@ -190,17 +194,19 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
     setIsLoading(true);
     setSyncError(null);
 
-    const sessionRes = await profileService.getSessionUserId();
+    const sessionRes = await profileService.getSessionUser();
     if (!sessionRes.ok) {
       setSyncError(sessionRes.error.message);
       setSupabaseStatus('auth-required');
+      setUserEmail(null);
       setIsLoading(false);
       return;
     }
 
-    const currentUid = sessionRes.data;
-    if (!currentUid) {
+    const sessionUser = sessionRes.data;
+    if (!sessionUser) {
       setUserId(null);
+      setUserEmail(null);
       setWorkspaceId(null);
       setSupabaseStatus('auth-required');
       // Fall back cleanly to local storage when auth session is not present yet
@@ -212,18 +218,15 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    setUserId(currentUid);
+    setUserId(sessionUser.id);
+    setUserEmail(sessionUser.email);
 
-    const wsRes = await profileService.getAuthorizedWorkspace(currentUid);
+    const wsRes = await profileService.ensureDefaultWorkspace(
+      sessionUser.id,
+      sessionUser.email
+    );
     if (!wsRes.ok) {
       setSyncError(wsRes.error.message);
-      setSupabaseStatus('auth-required');
-      setIsLoading(false);
-      return;
-    }
-
-    if (!wsRes.data) {
-      setWorkspaceId(null);
       setSupabaseStatus('auth-required');
       setIsLoading(false);
       return;
@@ -261,7 +264,26 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refreshWorkspaceData();
+    const client = getSupabaseClient();
+    if (!client) return;
+    const {
+      data: { subscription },
+    } = client.auth.onAuthStateChange(() => {
+      void refreshWorkspaceData();
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
   }, [refreshWorkspaceData]);
+
+  const signOutSupabase = async () => {
+    const res = await profileService.signOut();
+    if (!res.ok) {
+      setSyncError(res.error.message);
+      return;
+    }
+    await refreshWorkspaceData();
+  };
 
   useEffect(() => {
     if (storageMode === 'local') {
@@ -796,7 +818,9 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       syncError,
       storageMode,
       supabaseStatus,
+      userEmail,
       refreshWorkspaceData,
+      signOutSupabase,
       saveDiscoveredLead,
       updateLeadPriority,
       updateLeadWebsiteVerification,
@@ -823,6 +847,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       syncError,
       storageMode,
       supabaseStatus,
+      userEmail,
     ]
   );
 
