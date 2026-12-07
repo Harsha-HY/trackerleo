@@ -1,3 +1,5 @@
+import { resolvePublicApiBaseUrl } from '../config/publicRuntimeConfig';
+
 export type WebsiteFilterType = 'no_website' | 'has_website' | 'any' | 'unknown';
 
 export interface ParsedSearchIntent {
@@ -133,16 +135,7 @@ export interface BackendHealthStatus {
   model: string;
 }
 
-const rawApiBase = import.meta.env.VITE_API_BASE_URL;
-const API_BASE_URL = (
-  rawApiBase !== undefined
-    ? rawApiBase
-    : import.meta.env.DEV
-      ? 'http://127.0.0.1:8000'
-      : ''
-)
-  .trim()
-  .replace(/\/+$/, '');
+const API_BASE_URL = resolvePublicApiBaseUrl();
 
 export async function checkBackendHealth(): Promise<BackendHealthStatus | null> {
   const controller = new AbortController();

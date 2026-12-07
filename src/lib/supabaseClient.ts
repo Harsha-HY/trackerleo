@@ -1,8 +1,14 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import {
+  PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+  PUBLIC_SUPABASE_URL,
+} from '../config/publicRuntimeConfig';
 import type { Database } from '../types/database';
 
-const rawUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
-const rawAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+const rawUrl = (import.meta.env.VITE_SUPABASE_URL ?? PUBLIC_SUPABASE_URL).trim();
+const rawAnonKey = (
+  import.meta.env.VITE_SUPABASE_ANON_KEY ?? PUBLIC_SUPABASE_PUBLISHABLE_KEY
+).trim();
 
 function isValidSupabaseUrl(url: string): boolean {
   if (!url) return false;
