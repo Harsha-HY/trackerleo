@@ -1,0 +1,63 @@
+import { DashboardNavId, DateRangeKey } from '../types/dashboard';
+
+export const DATE_RANGE_OPTIONS: { key: DateRangeKey; label: string }[] = [
+  { key: 'today', label: 'Today' },
+  { key: 'last-7-days', label: 'Last 7 days' },
+  { key: 'last-30-days', label: 'Last 30 days' },
+  { key: 'this-month', label: 'This month' },
+  { key: 'last-month', label: 'Last month' },
+  { key: 'custom', label: 'Custom date range' },
+];
+
+export const DASHBOARD_NAV_META: Record<
+  DashboardNavId,
+  { title: string; breadcrumb: string; description: string }
+> = {
+  overview: {
+    title: 'Business Intelligence Overview',
+    breadcrumb: 'Overview',
+    description:
+      'Track business opportunities, discover prospects and monitor your outreach performance.',
+  },
+  'all-leads': {
+    title: 'All Business Leads',
+    breadcrumb: 'All Leads',
+    description: 'Discover, organise and manage all your business prospects in one place.',
+  },
+  'priority-leads': {
+    title: 'Priority Business Opportunities',
+    breadcrumb: 'Priority Leads',
+    description:
+      'Focus on businesses with potential website-development and redesign opportunities.',
+  },
+  outreach: {
+    title: 'Outreach Management',
+    breadcrumb: 'Outreach',
+    description:
+      'Manage business conversations, track responses and never miss a follow-up.',
+  },
+  analytics: {
+    title: 'Analytics & Performance',
+    breadcrumb: 'Analytics',
+    description:
+      'Understand lead discovery, website opportunities and outreach performance through real-time business insights.',
+  },
+  settings: {
+    title: 'Platform Settings',
+    breadcrumb: 'Settings',
+    description: 'Manage your workspace, preferences and platform configuration.',
+  },
+  'business-search': {
+    title: 'AI Business Search',
+    breadcrumb: 'Business Search',
+    description:
+      'Describe the businesses you want to discover in plain language. Gemini structures your search intent before discovery.',
+  },
+};
+
+export const WORKSPACE_ACCOUNT = {
+  name: 'LeoAxis Workspace',
+  role: 'Local Workspace Mode',
+  email: 'info@leoaxis.com',
+  initials: 'LW',
+};
