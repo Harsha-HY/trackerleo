@@ -1,9 +1,14 @@
 import logging
 from typing import Optional
-from fastapi import FastAPI, File, Request, UploadFile
+from fastapi import FastAPI, File, Header, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from .auth_service import (
+    AuthServiceError,
+    authenticate_dashboard_user,
+    verify_dashboard_token,
+)
 from .config import get_settings
 from .gemini_service import (
     GeminiServiceError,
@@ -14,6 +19,9 @@ from .pdf_service import extract_businesses_from_pdf_with_gemini
 from .places_service import PlacesServiceError, search_businesses_with_places_api
 from .rate_limiter import SlidingWindowRateLimiter
 from .schemas import (
+    DashboardLoginRequest,
+    DashboardLoginResponse,
+    DashboardVerifyResponse,
     DiscoverSearchRequest,
     DiscoverSearchResponse,
     HealthResponse,
@@ -79,6 +87,39 @@ async def health_check() -> HealthResponse:
         places_provider=settings.active_places_provider,
         model=settings.gemini_model,
     )
+
+
+@app.post("/api/auth/login", response_model=DashboardLoginResponse)
+async def dashboard_login(
+    request: Request, body: DashboardLoginRequest
+) -> DashboardLoginResponse | JSONResponse:
+    blocked = _enforce_rate_limit(request)
+    if blocked is not None:
+        return blocked
+
+    try:
+        email, token, exp = authenticate_dashboard_user(body.email, body.password, settings)
+        return DashboardLoginResponse(
+            authenticated=True,
+            email=email,
+            token=token,
+            expires_at=exp,
+        )
+    except AuthServiceError as exc:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+
+
+@app.get("/api/auth/verify", response_model=DashboardVerifyResponse)
+async def dashboard_verify(
+    authorization: Optional[str] = Header(default=None),
+) -> DashboardVerifyResponse | JSONResponse:
+    token = None
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+    verified_email = verify_dashboard_token(token, settings)
+    if not verified_email:
+        return JSONResponse(status_code=401, content={"detail": "Session expired or invalid."})
+    return DashboardVerifyResponse(authenticated=True, email=verified_email)
 
 
 @app.post("/api/search/parse", response_model=ParsedSearchResponse)

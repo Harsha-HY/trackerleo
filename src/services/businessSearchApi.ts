@@ -135,6 +135,18 @@ export interface BackendHealthStatus {
   model: string;
 }
 
+export interface DashboardLoginResponse {
+  authenticated: boolean;
+  email: string;
+  token: string;
+  expires_at: number;
+}
+
+export interface DashboardVerifyResponse {
+  authenticated: boolean;
+  email: string;
+}
+
 const API_BASE_URL = resolvePublicApiBaseUrl();
 
 export async function checkBackendHealth(): Promise<BackendHealthStatus | null> {
@@ -312,4 +324,50 @@ export async function extractPdfLeads(
   // Allow cold-starting backend containers or brief Gemini upstream spikes to settle before one automatic retry
   await new Promise((resolve) => window.setTimeout(resolve, 2500));
   return attemptExtractPdfOnce(file);
+}
+
+export async function loginToDashboard(
+  email: string,
+  password: string
+): Promise<ApiCallResult<DashboardLoginResponse>> {
+  const attempt = async () =>
+    postSearchApi<{ email: string; password: string }, DashboardLoginResponse>(
+      '/api/auth/login',
+      { email, password },
+      'Login request timed out. Please try again.'
+    );
+
+  const first = await attempt();
+  if (first.ok || first.statusCode === 401 || first.statusCode === 422) {
+    return first;
+  }
+
+  // Automatic single retry when backend container is cold-starting
+  await new Promise((resolve) => window.setTimeout(resolve, 2000));
+  return attempt();
+}
+
+export async function verifyDashboardSession(
+  token: string
+): Promise<ApiCallResult<DashboardVerifyResponse>> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/auth/verify`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { ok: false, error: 'Session expired.', statusCode: res.status };
+    }
+    const data = (await res.json()) as DashboardVerifyResponse;
+    return { ok: true, data };
+  } catch {
+    return { ok: false, error: 'Could not verify session.' };
+  } finally {
+    window.clearTimeout(timer);
+  }
 }

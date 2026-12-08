@@ -8,9 +8,11 @@ import { ProductPreviewSection } from './components/ProductPreviewSection';
 import { WhyLeoAxisSection } from './components/WhyLeoAxisSection';
 import { FinalCtaAndFooter } from './components/FinalCtaAndFooter';
 import { GetStartedModal } from './components/GetStartedModal';
+import { DashboardLoginGate } from './components/dashboard/DashboardLoginGate';
 import { DashboardWorkspace } from './components/dashboard/DashboardWorkspace';
 import { LeadsProvider } from './context/LeadsContext';
 import { SettingsProvider } from './context/SettingsContext';
+import { checkBackendHealth } from './services/businessSearchApi';
 
 function isDashboardPath() {
   return (
@@ -24,6 +26,10 @@ export function App() {
   const [view, setView] = useState<'landing' | 'dashboard'>(() =>
     isDashboardPath() ? 'dashboard' : 'landing'
   );
+
+  useEffect(() => {
+    void checkBackendHealth();
+  }, []);
 
   useEffect(() => {
     const onPopState = () => {
@@ -51,7 +57,9 @@ export function App() {
       <SettingsProvider>
         <LeadsProvider>
           {view === 'dashboard' ? (
-            <DashboardWorkspace onExitDashboard={() => navigateTo('landing')} />
+            <DashboardLoginGate onBackToLanding={() => navigateTo('landing')}>
+              <DashboardWorkspace onExitDashboard={() => navigateTo('landing')} />
+            </DashboardLoginGate>
           ) : (
             <div className="min-h-screen flex flex-col bg-[#f1f1f1] text-[#0d0d0d]">
               <a
