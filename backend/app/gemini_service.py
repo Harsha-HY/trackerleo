@@ -1,5 +1,6 @@
 import asyncio
 import json
+import threading
 from typing import Optional
 from google import genai
 from google.genai import types
@@ -126,9 +127,26 @@ def _is_retryable_model_error(exc: Exception) -> bool:
     )
 
 
-def _create_client(settings: Settings, timeout_ms: int) -> genai.Client:
+_KEY_LOCK = threading.Lock()
+_KEY_CURSOR = 0
+
+
+def _rotated_keys(settings: Settings) -> list[str]:
+    keys = list(getattr(settings, "gemini_api_keys", []) or [])
+    if not keys and settings.gemini_api_key:
+        keys = [settings.gemini_api_key]
+    if len(keys) <= 1:
+        return keys
+    global _KEY_CURSOR
+    with _KEY_LOCK:
+        start = _KEY_CURSOR % len(keys)
+        _KEY_CURSOR += 1
+    return keys[start:] + keys[:start]
+
+
+def _create_client(api_key: str, timeout_ms: int) -> genai.Client:
     return genai.Client(
-        api_key=settings.gemini_api_key,
+        api_key=api_key,
         http_options=types.HttpOptions(
             timeout=timeout_ms,
             retry_options=types.HttpRetryOptions(attempts=1),
@@ -138,19 +156,50 @@ def _create_client(settings: Settings, timeout_ms: int) -> genai.Client:
 
 def _run_with_model_fallback(settings: Settings, call_fn):
     models = _candidate_models(settings)
+    keys = _rotated_keys(settings)
+    if not keys:
+        raise GeminiServiceError(
+            "GEMINI_API_KEY is not configured on the backend server.",
+            status_code=503,
+        )
+
     per_attempt_ms = max(
         10000,
-        min(int(settings.gemini_timeout_seconds * 1000), 30000),
+        min(int(settings.gemini_timeout_seconds * 1000), 25000),
     )
-    client = _create_client(settings, per_attempt_ms)
 
+    # Pair-rotate across both API keys and models so every retry escapes both
+    # per-key RPM limits (429) and per-model demand spikes (503).
+    attempt_pairs: list[tuple[str, str]] = []
+    max_attempts = max(len(keys), len(models)) + min(len(keys), 4)
+    max_attempts = min(max_attempts, max(len(keys) * len(models), 1), 12)
+    for step in range(max_attempts):
+        k = keys[step % len(keys)]
+        m = models[(step // len(keys) if step < len(keys) else step) % len(models)]
+        if (k, m) not in attempt_pairs:
+            attempt_pairs.append((k, m))
+
+    # On the primary key rotation pass, advance model on every failure step so 503s recover fast
+    if len(keys) > 1 and len(models) > 1:
+        attempt_pairs = []
+        for step in range(min(len(keys) * 2, 12)):
+            k = keys[step % len(keys)]
+            m = models[step % len(models)]
+            if (k, m) not in attempt_pairs:
+                attempt_pairs.append((k, m))
+
+    clients_by_key: dict[str, genai.Client] = {}
     last_exc: Optional[Exception] = None
-    for idx, model_name in enumerate(models):
+    for idx, (api_key, model_name) in enumerate(attempt_pairs):
+        client = clients_by_key.get(api_key)
+        if client is None:
+            client = _create_client(api_key, per_attempt_ms)
+            clients_by_key[api_key] = client
         try:
             return model_name, call_fn(client, model_name)
         except Exception as exc:
             last_exc = exc
-            if idx < len(models) - 1 and _is_retryable_model_error(exc):
+            if idx < len(attempt_pairs) - 1 and _is_retryable_model_error(exc):
                 continue
             raise
 

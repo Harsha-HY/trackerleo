@@ -26,7 +26,8 @@ from .schemas import (
 
 MAX_PDF_BYTES = 15 * 1024 * 1024  # 15 MB per uploaded PDF
 PAGES_PER_BATCH = 3
-MAX_PDF_BATCHES = 15  # Up to 45 pages per document request
+TEXT_PAGES_PER_BATCH = 8
+MAX_PDF_BATCHES = 15  # Up to 45 scanned pages or 120 text pages per document request
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 
@@ -154,7 +155,8 @@ def _extract_pdf_sync(
             f"{scanned_pages} of {total_pages} page(s) have little or no embedded text; Gemini multimodal OCR will inspect page images directly."
         )
 
-    max_processable_pages = PAGES_PER_BATCH * MAX_PDF_BATCHES
+    batch_size = TEXT_PAGES_PER_BATCH if scanned_pages == 0 else PAGES_PER_BATCH
+    max_processable_pages = batch_size * MAX_PDF_BATCHES
     pages_to_process = min(total_pages, max_processable_pages)
     if total_pages > max_processable_pages:
         warnings.append(
@@ -169,8 +171,8 @@ def _extract_pdf_sync(
     model_used = settings.gemini_model
     used_multimodal_ocr = False
 
-    for start_idx in range(0, pages_to_process, PAGES_PER_BATCH):
-        end_idx = min(pages_to_process, start_idx + PAGES_PER_BATCH)
+    for start_idx in range(0, pages_to_process, batch_size):
+        end_idx = min(pages_to_process, start_idx + batch_size)
         batch_page_texts = [
             (reader.pages[i].extract_text() or "").strip()
             for i in range(start_idx, end_idx)
