@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ChevronDown } from 'lucide-react';
+import { ArrowLeft, ChevronDown, LogOut } from 'lucide-react';
 import { usePlatformSettings } from '../../context/SettingsContext';
 import { WORKSPACE_ACCOUNT } from '../../data/dashboardData';
 import { DashboardNavId } from '../../types/dashboard';
+import { clearDashboardSession } from './DashboardLoginGate';
 
 interface ProfileMenuProps {
   onNavigate?: (nav: DashboardNavId) => void;
@@ -125,7 +126,19 @@ export function ProfileMenu({
               <p className="text-[11px] text-[#8a8a8a] mt-0.5">{displayEmail}</p>
             </div>
 
-            <div className="pt-1 border-t border-[#f1f1f1]">
+            <div className="pt-1 border-t border-[#f1f1f1] space-y-0.5">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  clearDashboardSession();
+                }}
+                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
               <button
                 type="button"
                 role="menuitem"

@@ -5,6 +5,23 @@ WebsiteFilterType = Literal["no_website", "has_website", "any", "unknown"]
 WebsiteVerificationStatus = Literal["Has Website", "No Website", "Unknown"]
 
 
+class DashboardLoginRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=1, max_length=256)
+
+
+class DashboardLoginResponse(BaseModel):
+    authenticated: bool
+    email: str
+    token: str
+    expires_at: int
+
+
+class DashboardVerifyResponse(BaseModel):
+    authenticated: bool
+    email: str
+
+
 class ParseSearchRequest(BaseModel):
     query: str = Field(
         ...,

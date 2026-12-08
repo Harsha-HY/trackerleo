@@ -54,6 +54,9 @@ class Settings:
         self.places_max_pages: int = max(
             1, min(3, int(os.getenv("PLACES_MAX_PAGES", "3")))
         )
+        self.dashboard_auth_email: str = os.getenv("DASHBOARD_AUTH_EMAIL", "").strip().lower()
+        self.dashboard_auth_password: str = os.getenv("DASHBOARD_AUTH_PASSWORD", "")
+        self.dashboard_auth_secret: str = os.getenv("DASHBOARD_AUTH_SECRET", "").strip()
 
     @property
     def is_gemini_configured(self) -> bool:
