@@ -11,7 +11,15 @@ load_dotenv(_BACKEND_DIR / ".env", override=False)
 
 class Settings:
     def __init__(self) -> None:
-        self.gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
+        raw_multi_keys = os.getenv("GEMINI_API_KEYS", "")
+        single_key = os.getenv("GEMINI_API_KEY", "").strip()
+        parsed_keys: List[str] = []
+        for candidate in [*raw_multi_keys.split(","), single_key]:
+            cleaned = candidate.strip()
+            if cleaned and cleaned not in parsed_keys:
+                parsed_keys.append(cleaned)
+        self.gemini_api_keys: List[str] = parsed_keys
+        self.gemini_api_key: str = parsed_keys[0] if parsed_keys else ""
         self.gemini_model: str = (
             os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
             or "gemini-3.5-flash-lite"
@@ -49,7 +57,7 @@ class Settings:
 
     @property
     def is_gemini_configured(self) -> bool:
-        return bool(self.gemini_api_key)
+        return len(self.gemini_api_keys) > 0
 
     @property
     def active_places_provider(self) -> str:
