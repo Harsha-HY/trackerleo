@@ -42,11 +42,6 @@ export const DASHBOARD_NAV_META: Record<
     description:
       'Understand lead discovery, website opportunities and outreach performance through real-time business insights.',
   },
-  settings: {
-    title: 'Platform Settings',
-    breadcrumb: 'Settings',
-    description: 'Manage your workspace, preferences and platform configuration.',
-  },
   'business-search': {
     title: 'AI Business Search',
     breadcrumb: 'Business Search',

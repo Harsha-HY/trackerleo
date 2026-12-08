@@ -135,6 +135,13 @@ export function PdfImportPanel({ onNavigate }: PdfImportPanelProps) {
     if (accepted.length > 0) {
       setQueue((prev) => [...prev, ...accepted]);
       setActiveQueueId((prev) => prev ?? accepted[0].id);
+      void (async () => {
+        setIsProcessingAll(true);
+        for (const item of accepted) {
+          await runExtractionForItem(item);
+        }
+        setIsProcessingAll(false);
+      })();
     }
 
     if (rejectedNames.length > 0) {
@@ -145,7 +152,7 @@ export function PdfImportPanel({ onNavigate }: PdfImportPanelProps) {
     } else if (accepted.length > 0) {
       setBannerMessage({
         type: 'info',
-        text: `Added ${accepted.length} PDF ${accepted.length === 1 ? 'file' : 'files'} to the extraction queue.`,
+        text: `Uploading ${accepted.length} PDF ${accepted.length === 1 ? 'file' : 'files'} and extracting business listings with Gemini AI...`,
       });
     }
   };
@@ -172,9 +179,8 @@ export function PdfImportPanel({ onNavigate }: PdfImportPanelProps) {
     }
   };
 
-  const runExtractionForItem = async (queueId: string) => {
-    const target = queue.find((q) => q.id === queueId);
-    if (!target) return;
+  const runExtractionForItem = async (target: QueuedPdfFile) => {
+    const queueId = target.id;
 
     setQueue((prev) =>
       prev.map((q) =>
@@ -262,10 +268,17 @@ export function PdfImportPanel({ onNavigate }: PdfImportPanelProps) {
       )
     );
     setActiveQueueId(queueId);
-    setBannerMessage({
-      type: 'success',
-      text: `Extracted ${evaluated.length} businesses from ${target.file.name}. Review every row below before confirming import.`,
-    });
+    setBannerMessage(
+      evaluated.length > 0
+        ? {
+            type: 'success',
+            text: `Extracted ${evaluated.length} businesses from ${target.file.name}. Review every row below before confirming import.`,
+          }
+        : {
+            type: 'info',
+            text: `Gemini AI inspected ${data.total_pages} page(s) of ${target.file.name} (${data.model_used}) and found 0 business listings.`,
+          }
+    );
   };
 
   const handleExtractAll = async () => {
@@ -274,7 +287,7 @@ export function PdfImportPanel({ onNavigate }: PdfImportPanelProps) {
 
     setIsProcessingAll(true);
     for (const item of pending) {
-      await runExtractionForItem(item.id);
+      await runExtractionForItem(item);
     }
     setIsProcessingAll(false);
   };
@@ -595,7 +608,7 @@ export function PdfImportPanel({ onNavigate }: PdfImportPanelProps) {
                       {item.status === 'queued' || item.status === 'failed' ? (
                         <button
                           type="button"
-                          onClick={() => void runExtractionForItem(item.id)}
+                          onClick={() => void runExtractionForItem(item)}
                           className="inline-flex items-center gap-1.5 rounded-full border border-[#0099ff]/30 bg-[#0099ff]/10 px-3 py-1.5 text-[12px] font-semibold text-[#0077cc] hover:bg-[#0099ff]/15 cursor-pointer"
                         >
                           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
