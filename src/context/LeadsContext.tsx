@@ -36,6 +36,12 @@ import {
   mapPdfImportRowToRecord,
 } from '../services/serviceResult';
 import {
+  DASHBOARD_LOGIN_EVENT,
+  DASHBOARD_LOGOUT_EVENT,
+  getStoredDashboardToken,
+  workspaceApi,
+} from '../services/workspaceApi';
+import {
   BusinessLead,
   FollowUpItem,
   LeadOutreachStatus,
@@ -232,6 +238,30 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
     supabaseStatus === 'connected' && workspaceId ? 'supabase' : 'local';
 
   const refreshWorkspaceData = useCallback(async () => {
+    const sharedToken = getStoredDashboardToken();
+    if (sharedToken) {
+      setSyncError(null);
+      const stateRes = await workspaceApi.getState();
+      if (stateRes.ok) {
+        const mappedOutreach = stateRes.data.outreachActivities ?? [];
+        const mappedFollowUps = stateRes.data.followUps ?? [];
+        const mappedLeads = hydrateLeadsWithOutreachDates(
+          stateRes.data.leads ?? [],
+          mappedOutreach,
+          mappedFollowUps
+        );
+        setLeads(mappedLeads);
+        setPdfImports(stateRes.data.pdfImports ?? []);
+        setOutreachActivities(mappedOutreach);
+        setFollowUps(mappedFollowUps);
+        setActivities(stateRes.data.activities ?? []);
+      } else if (stateRes.statusCode !== 401) {
+        setSyncError(stateRes.error);
+      }
+      setIsLoading(false);
+      return;
+    }
+
     if (!isSupabaseConfigured) {
       setSupabaseStatus('not-configured');
       setUserEmail(null);
@@ -317,15 +347,48 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refreshWorkspaceData();
-    const client = getSupabaseClient();
-    if (!client) return;
-    const {
-      data: { subscription },
-    } = client.auth.onAuthStateChange(() => {
+
+    const onLogin = () => {
       void refreshWorkspaceData();
+    };
+    const onLogout = () => {
+      setLeads([]);
+      setPdfImports([]);
+      setOutreachActivities([]);
+      setFollowUps([]);
+      setActivities([]);
+    };
+    const onFocusSync = () => {
+      if (getStoredDashboardToken() && document.visibilityState === 'visible') {
+        void refreshWorkspaceData();
+      }
+    };
+
+    window.addEventListener(DASHBOARD_LOGIN_EVENT, onLogin);
+    window.addEventListener(DASHBOARD_LOGOUT_EVENT, onLogout);
+    window.addEventListener('focus', onFocusSync);
+    document.addEventListener('visibilitychange', onFocusSync);
+
+    const pollTimer = window.setInterval(() => {
+      if (getStoredDashboardToken() && document.visibilityState === 'visible') {
+        void refreshWorkspaceData();
+      }
+    }, 30000);
+
+    const client = getSupabaseClient();
+    const authSub = client?.auth.onAuthStateChange(() => {
+      if (!getStoredDashboardToken()) {
+        void refreshWorkspaceData();
+      }
     });
+
     return () => {
-      subscription.unsubscribe();
+      window.removeEventListener(DASHBOARD_LOGIN_EVENT, onLogin);
+      window.removeEventListener(DASHBOARD_LOGOUT_EVENT, onLogout);
+      window.removeEventListener('focus', onFocusSync);
+      document.removeEventListener('visibilitychange', onFocusSync);
+      window.clearInterval(pollTimer);
+      authSub?.data.subscription.unsubscribe();
     };
   }, [refreshWorkspaceData]);
 
@@ -339,31 +402,31 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    if (storageMode === 'local' && !isLoading) {
+    if (storageMode === 'local' && !isLoading && !getStoredDashboardToken()) {
       saveStoredLeads(leads);
     }
   }, [leads, storageMode, isLoading]);
 
   useEffect(() => {
-    if (storageMode === 'local' && !isLoading) {
+    if (storageMode === 'local' && !isLoading && !getStoredDashboardToken()) {
       saveStoredPdfImports(pdfImports);
     }
   }, [pdfImports, storageMode, isLoading]);
 
   useEffect(() => {
-    if (storageMode === 'local' && !isLoading) {
+    if (storageMode === 'local' && !isLoading && !getStoredDashboardToken()) {
       saveStoredActivities(activities);
     }
   }, [activities, storageMode, isLoading]);
 
   useEffect(() => {
-    if (storageMode === 'local' && !isLoading) {
+    if (storageMode === 'local' && !isLoading && !getStoredDashboardToken()) {
       saveStoredOutreachActivities(outreachActivities);
     }
   }, [outreachActivities, storageMode, isLoading]);
 
   useEffect(() => {
-    if (storageMode === 'local' && !isLoading) {
+    if (storageMode === 'local' && !isLoading && !getStoredDashboardToken()) {
       saveStoredFollowUps(followUps);
     }
   }, [followUps, storageMode, isLoading]);
@@ -407,6 +470,48 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
     const trimmedNotes = (input.notes ?? '').trim();
     const retrievedIso = input.retrievedAt ?? new Date().toISOString();
     const sourceLabel = input.searchSource ?? 'Google Places API (New)';
+
+    if (getStoredDashboardToken()) {
+      const apiRes = await workspaceApi.createLead({
+        placeId: cleanPlaceId || null,
+        businessName: input.businessName.trim(),
+        category: input.category.trim(),
+        phone: input.phone,
+        location: input.location,
+        city: input.city ?? (input.location || null),
+        address: input.address,
+        website: input.website,
+        websiteStatus: input.websiteStatus,
+        googleMapsUrl: input.googleMapsUrl,
+        rating: input.rating ?? null,
+        reviewCount: input.reviewCount ?? null,
+        notes: trimmedNotes,
+        searchSource: sourceLabel,
+        unverifiedReason: input.unverifiedReason ?? null,
+        priority: derivedPriority,
+      });
+
+      if (!apiRes.ok) {
+        setSyncError(apiRes.error);
+        return { ok: false, error: apiRes.error };
+      }
+
+      if (apiRes.data.status === 'duplicate') {
+        return { ok: true, status: 'duplicate', lead: apiRes.data.lead };
+      }
+
+      setLeads((prev) => [apiRes.data.lead, ...prev]);
+      appendActivity(
+        {
+          type: 'discovered',
+          title: 'Discovered lead saved',
+          description: `${apiRes.data.lead.businessName} saved from ${sourceLabel}.`,
+          meta: 'Places API',
+        },
+        apiRes.data.lead.id
+      );
+      return { ok: true, status: 'saved', lead: apiRes.data.lead };
+    }
 
     // Respect Google Maps Platform Policies Section 3.2.3: store place_id for deduplication
     // and track source_retrieved_at freshness without hoarding restricted data.
@@ -551,7 +656,11 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       id
     );
 
-    if (storageMode === 'supabase') {
+    if (getStoredDashboardToken()) {
+      void workspaceApi.updateLead(id, patch).then((res) => {
+        if (!res.ok) setSyncError(res.error);
+      });
+    } else if (storageMode === 'supabase') {
       void businessService
         .update(id, {
           business_name: patch.businessName.trim() || target.businessName,
@@ -623,6 +732,40 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       extractedRecords: input.candidates,
       createdAt: nowIso,
     };
+
+    if (getStoredDashboardToken()) {
+      const apiRes = await workspaceApi.importPdfBatch({
+        filename: input.filename,
+        fileSize: input.fileSize,
+        totalPages: input.totalPages,
+        modelUsed: input.modelUsed,
+        warnings: input.warnings,
+        candidates: input.candidates,
+        importStatus:
+          importedCount > 0 || duplicateUpdates.length > 0 ? 'completed' : 'extracted',
+      });
+
+      if (!apiRes.ok) {
+        setSyncError(apiRes.error);
+        return {
+          ok: false,
+          importRecord: null,
+          importedCount: 0,
+          updatedDuplicateCount: 0,
+          skippedCount,
+          error: apiRes.error,
+        };
+      }
+
+      await refreshWorkspaceData();
+      return {
+        ok: true,
+        importRecord: apiRes.data.importRecord,
+        importedCount: apiRes.data.importedCount,
+        updatedDuplicateCount: apiRes.data.updatedDuplicateCount,
+        skippedCount: apiRes.data.skippedCount,
+      };
+    }
 
     if (storageMode === 'supabase' && workspaceId) {
       const importRes = await pdfImportService.create({
@@ -858,6 +1001,23 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       createdAt: nowIso,
     };
 
+    if (getStoredDashboardToken()) {
+      const apiRes = await workspaceApi.importPdfBatch({
+        filename: input.filename,
+        fileSize: input.fileSize,
+        totalPages: 0,
+        modelUsed: null,
+        warnings: [],
+        candidates: [],
+        importStatus: 'failed',
+        errorMessage: input.errorMessage,
+      });
+      if (apiRes.ok) {
+        setPdfImports((prev) => [apiRes.data.importRecord, ...prev]);
+        return;
+      }
+    }
+
     if (storageMode === 'supabase' && workspaceId) {
       const res = await pdfImportService.create({
         workspace_id: workspaceId,
@@ -901,7 +1061,10 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       meta: 'Import History',
     });
 
-    if (storageMode === 'supabase') {
+    if (getStoredDashboardToken()) {
+      const res = await workspaceApi.deletePdfImport(importId);
+      if (!res.ok) setSyncError(res.error);
+    } else if (storageMode === 'supabase') {
       const res = await pdfImportService.remove(importId);
       if (!res.ok) setSyncError(res.error.message);
     }
@@ -921,7 +1084,11 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       id
     );
 
-    if (storageMode === 'supabase') {
+    if (getStoredDashboardToken()) {
+      void workspaceApi.updateLead(id, { priority }).then((res) => {
+        if (!res.ok) setSyncError(res.error);
+      });
+    } else if (storageMode === 'supabase') {
       void businessService.updatePriority(id, priority).then((res) => {
         if (!res.ok) setSyncError(res.error.message);
       });
@@ -955,7 +1122,13 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       id
     );
 
-    if (storageMode === 'supabase') {
+    if (getStoredDashboardToken()) {
+      void workspaceApi
+        .updateLead(id, { websiteStatus, priority: nextPriority })
+        .then((res) => {
+          if (!res.ok) setSyncError(res.error);
+        });
+    } else if (storageMode === 'supabase') {
       void businessService
         .updateWebsiteVerification(id, websiteStatus, nextPriority)
         .then((res) => {
@@ -978,7 +1151,11 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       id
     );
 
-    if (storageMode === 'supabase') {
+    if (getStoredDashboardToken()) {
+      void workspaceApi.updateLead(id, { outreachStatus }).then((res) => {
+        if (!res.ok) setSyncError(res.error);
+      });
+    } else if (storageMode === 'supabase') {
       void businessService.updateOutreachStatus(id, outreachStatus).then((res) => {
         if (!res.ok) setSyncError(res.error.message);
       });
@@ -999,7 +1176,11 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       id
     );
 
-    if (storageMode === 'supabase') {
+    if (getStoredDashboardToken()) {
+      void workspaceApi.updateLead(id, { notes }).then((res) => {
+        if (!res.ok) setSyncError(res.error);
+      });
+    } else if (storageMode === 'supabase') {
       void businessService.updateNotes(id, notes).then((res) => {
         if (!res.ok) setSyncError(res.error.message);
       });
@@ -1019,7 +1200,11 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       meta: 'Removed',
     });
 
-    if (storageMode === 'supabase') {
+    if (getStoredDashboardToken()) {
+      void workspaceApi.deleteLead(id).then((res) => {
+        if (!res.ok) setSyncError(res.error);
+      });
+    } else if (storageMode === 'supabase') {
       void businessService.remove(id).then((res) => {
         if (!res.ok) setSyncError(res.error.message);
       });
@@ -1097,7 +1282,25 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       input.leadId
     );
 
-    if (storageMode === 'supabase' && workspaceId && userId) {
+    if (getStoredDashboardToken()) {
+      void workspaceApi
+        .createOutreach({
+          leadId: input.leadId,
+          contactMethod: input.contactMethod,
+          contactDate: input.contactDate,
+          outreachStatus: input.outreachStatus,
+          responseReceived: input.responseReceived.trim(),
+          notes: input.notes.trim(),
+          nextFollowUpDate: input.nextFollowUpDate || null,
+        })
+        .then((res) => {
+          if (res.ok) {
+            void refreshWorkspaceData();
+          } else {
+            setSyncError(res.error);
+          }
+        });
+    } else if (storageMode === 'supabase' && workspaceId && userId) {
       void outreachService
         .create({
           workspace_id: workspaceId,
@@ -1164,7 +1367,21 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       input.leadId
     );
 
-    if (storageMode === 'supabase' && workspaceId) {
+    if (getStoredDashboardToken()) {
+      void workspaceApi
+        .createFollowUp({
+          leadId: input.leadId,
+          followUpDate: input.followUpDate,
+          notes: input.notes.trim(),
+        })
+        .then((res) => {
+          if (res.ok) {
+            void refreshWorkspaceData();
+          } else {
+            setSyncError(res.error);
+          }
+        });
+    } else if (storageMode === 'supabase' && workspaceId) {
       void followupService
         .create({
           workspace_id: workspaceId,
@@ -1205,7 +1422,11 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       targetItem.leadId
     );
 
-    if (storageMode === 'supabase') {
+    if (getStoredDashboardToken()) {
+      void workspaceApi.updateFollowUp(followUpId, { followUpDate: newDate, status: 'Scheduled' }).then((res) => {
+        if (!res.ok) setSyncError(res.error);
+      });
+    } else if (storageMode === 'supabase') {
       void followupService.reschedule(followUpId, newDate).then((res) => {
         if (!res.ok) setSyncError(res.error.message);
       });
@@ -1234,7 +1455,11 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       targetItem.leadId
     );
 
-    if (storageMode === 'supabase') {
+    if (getStoredDashboardToken()) {
+      void workspaceApi.updateFollowUp(followUpId, { status: 'Completed' }).then((res) => {
+        if (!res.ok) setSyncError(res.error);
+      });
+    } else if (storageMode === 'supabase') {
       void followupService.complete(followUpId).then((res) => {
         if (!res.ok) setSyncError(res.error.message);
       });
@@ -1263,7 +1488,11 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       targetItem.leadId
     );
 
-    if (storageMode === 'supabase') {
+    if (getStoredDashboardToken()) {
+      void workspaceApi.updateFollowUp(followUpId, { status: 'Cancelled' }).then((res) => {
+        if (!res.ok) setSyncError(res.error);
+      });
+    } else if (storageMode === 'supabase') {
       void followupService.cancel(followUpId).then((res) => {
         if (!res.ok) setSyncError(res.error.message);
       });

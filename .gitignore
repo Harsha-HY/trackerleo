@@ -9,6 +9,10 @@ backend/.env
 backend/.env.*
 !backend/.env.example
 backend/.venv
+backend/data
+*.db
+*.db-wal
+*.db-shm
 backend/__pycache__
 **/__pycache__
 *.py[cod]

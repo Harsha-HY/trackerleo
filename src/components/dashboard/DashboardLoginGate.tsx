@@ -6,8 +6,15 @@ import {
   verifyDashboardSession,
 } from '../../services/businessSearchApi';
 
-const SESSION_STORAGE_KEY = 'leoaxis_dashboard_auth_v1';
-export const DASHBOARD_LOGOUT_EVENT = 'leoaxis:dashboard-logout';
+import {
+  DASHBOARD_LOGIN_EVENT,
+  DASHBOARD_LOGOUT_EVENT,
+  DASHBOARD_SESSION_STORAGE_KEY,
+  getStoredDashboardToken,
+} from '../../services/workspaceApi';
+
+const SESSION_STORAGE_KEY = DASHBOARD_SESSION_STORAGE_KEY;
+export { DASHBOARD_LOGIN_EVENT, DASHBOARD_LOGOUT_EVENT };
 
 interface StoredDashboardSession {
   token: string;
@@ -17,6 +24,7 @@ interface StoredDashboardSession {
 
 function readStoredSession(): StoredDashboardSession | null {
   try {
+    if (!getStoredDashboardToken()) return null;
     const raw =
       window.sessionStorage.getItem(SESSION_STORAGE_KEY) ||
       window.localStorage.getItem(SESSION_STORAGE_KEY);
@@ -134,6 +142,7 @@ export function DashboardLoginGate({
     };
     saveStoredSession(nextSession);
     setSession(nextSession);
+    window.dispatchEvent(new Event(DASHBOARD_LOGIN_EVENT));
   };
 
   if (checking) {

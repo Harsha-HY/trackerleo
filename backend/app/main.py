@@ -1,6 +1,6 @@
 import logging
-from typing import Optional
-from fastapi import FastAPI, File, Header, Request, UploadFile
+from typing import Any, Optional
+from fastapi import Body, FastAPI, File, Header, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -31,6 +31,18 @@ from .schemas import (
     PlacesSearchRequest,
     PlacesSearchResponse,
 )
+from .workspace_db import (
+    create_discovered_lead,
+    create_followup,
+    create_outreach_activity,
+    delete_lead as db_delete_lead,
+    delete_pdf_import as db_delete_pdf_import,
+    get_workspace_state,
+    import_pdf_batch,
+    init_workspace_db,
+    update_followup,
+    update_lead as db_update_lead,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("leoaxis-backend")
@@ -52,9 +64,23 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+def on_startup() -> None:
+    init_workspace_db()
+
+
+def _require_workspace_auth(authorization: Optional[str]) -> Optional[JSONResponse]:
+    token = None
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+    if not verify_dashboard_token(token, settings):
+        return JSONResponse(status_code=401, content={"detail": "Unauthorized workspace session."})
+    return None
 
 
 def _enforce_rate_limit(request: Request) -> Optional[JSONResponse]:
@@ -187,3 +213,117 @@ async def extract_pdf_leads(
     except GeminiServiceError as exc:
         logger.warning("PDF extraction failed with status %s", exc.status_code)
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+
+
+@app.get("/api/workspace/state")
+async def workspace_state(authorization: Optional[str] = Header(default=None)) -> JSONResponse:
+    denied = _require_workspace_auth(authorization)
+    if denied is not None:
+        return denied
+    return JSONResponse(content=get_workspace_state())
+
+
+@app.post("/api/workspace/leads")
+async def workspace_create_lead(
+    authorization: Optional[str] = Header(default=None),
+    payload: dict[str, Any] = Body(...),
+) -> JSONResponse:
+    denied = _require_workspace_auth(authorization)
+    if denied is not None:
+        return denied
+    return JSONResponse(content=create_discovered_lead(payload))
+
+
+@app.patch("/api/workspace/leads/{lead_id}")
+async def workspace_update_lead(
+    lead_id: str,
+    authorization: Optional[str] = Header(default=None),
+    payload: dict[str, Any] = Body(...),
+) -> JSONResponse:
+    denied = _require_workspace_auth(authorization)
+    if denied is not None:
+        return denied
+    updated = db_update_lead(lead_id, payload)
+    if updated is None:
+        return JSONResponse(status_code=404, content={"detail": "Lead not found."})
+    return JSONResponse(content={"lead": updated})
+
+
+@app.delete("/api/workspace/leads/{lead_id}")
+async def workspace_delete_lead(
+    lead_id: str,
+    authorization: Optional[str] = Header(default=None),
+) -> JSONResponse:
+    denied = _require_workspace_auth(authorization)
+    if denied is not None:
+        return denied
+    if not db_delete_lead(lead_id):
+        return JSONResponse(status_code=404, content={"detail": "Lead not found."})
+    return JSONResponse(content={"deleted": True})
+
+
+@app.post("/api/workspace/pdf-imports")
+async def workspace_import_pdf_batch(
+    authorization: Optional[str] = Header(default=None),
+    payload: dict[str, Any] = Body(...),
+) -> JSONResponse:
+    denied = _require_workspace_auth(authorization)
+    if denied is not None:
+        return denied
+    return JSONResponse(content=import_pdf_batch(payload))
+
+
+@app.delete("/api/workspace/pdf-imports/{import_id}")
+async def workspace_delete_pdf_import(
+    import_id: str,
+    authorization: Optional[str] = Header(default=None),
+) -> JSONResponse:
+    denied = _require_workspace_auth(authorization)
+    if denied is not None:
+        return denied
+    if not db_delete_pdf_import(import_id):
+        return JSONResponse(status_code=404, content={"detail": "Import record not found."})
+    return JSONResponse(content={"deleted": True})
+
+
+@app.post("/api/workspace/outreach")
+async def workspace_create_outreach(
+    authorization: Optional[str] = Header(default=None),
+    payload: dict[str, Any] = Body(...),
+) -> JSONResponse:
+    denied = _require_workspace_auth(authorization)
+    if denied is not None:
+        return denied
+    created = create_outreach_activity(payload)
+    if created is None:
+        return JSONResponse(status_code=404, content={"detail": "Lead not found."})
+    return JSONResponse(content=created)
+
+
+@app.post("/api/workspace/followups")
+async def workspace_create_followup(
+    authorization: Optional[str] = Header(default=None),
+    payload: dict[str, Any] = Body(...),
+) -> JSONResponse:
+    denied = _require_workspace_auth(authorization)
+    if denied is not None:
+        return denied
+    created = create_followup(payload)
+    if created is None:
+        return JSONResponse(status_code=400, content={"detail": "Valid leadId and followUpDate required."})
+    return JSONResponse(content={"followUp": created})
+
+
+@app.patch("/api/workspace/followups/{followup_id}")
+async def workspace_update_followup(
+    followup_id: str,
+    authorization: Optional[str] = Header(default=None),
+    payload: dict[str, Any] = Body(...),
+) -> JSONResponse:
+    denied = _require_workspace_auth(authorization)
+    if denied is not None:
+        return denied
+    updated = update_followup(followup_id, payload)
+    if updated is None:
+        return JSONResponse(status_code=404, content={"detail": "Follow-up not found."})
+    return JSONResponse(content={"followUp": updated})
