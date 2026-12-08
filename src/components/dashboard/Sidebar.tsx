@@ -9,7 +9,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  Settings,
   Star,
   X,
 } from 'lucide-react';
@@ -36,7 +35,6 @@ const NAV_ITEMS: { id: DashboardNavId; label: string; icon: typeof LayoutDashboa
   { id: 'priority-leads', label: 'Priority Leads', icon: Star },
   { id: 'outreach', label: 'Outreach', icon: MessageSquareText },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 export function Sidebar({

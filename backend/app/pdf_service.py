@@ -175,7 +175,13 @@ def _extract_pdf_sync(
             (reader.pages[i].extract_text() or "").strip()
             for i in range(start_idx, end_idx)
         ]
-        all_pages_text_based = all(len(t) >= 40 for t in batch_page_texts)
+        def _is_clean_text(t: str) -> bool:
+            if len(t) < 40:
+                return False
+            bad_chars = sum(1 for ch in t if ch == "\ufffd" or (ord(ch) < 32 and ch not in "\n\r\t"))
+            return (bad_chars / len(t)) < 0.05
+
+        all_pages_text_based = all(_is_clean_text(t) for t in batch_page_texts)
 
         batch_bytes = _build_pdf_batch_bytes(reader, start_idx, end_idx)
         batch_b64 = base64.b64encode(batch_bytes).decode("utf-8")
@@ -191,9 +197,12 @@ def _extract_pdf_sync(
         pdf_settings.gemini_model = "gemini-3.5-flash-lite"
         pdf_settings.gemini_fallback_models = [
             "gemini-3.6-flash",
+            "gemini-3.7-flash",
+            "gemini-3.8-flash",
             "gemini-3.1-flash-lite",
             "gemini-3.5-flash",
-            "gemini-3.8-flash",
+            "gemini-4-neon",
+            "gemini-4-hydrogen",
         ]
         pdf_settings.gemini_timeout_seconds = 25.0
 
@@ -369,6 +378,11 @@ def _extract_pdf_sync(
         for b in all_extracted
         if any(f in b.flags for f in ("invalid_phone", "invalid_email", "invalid_website"))
     )
+
+    if len(all_extracted) == 0:
+        warnings.append(
+            "No business directory records were detected on the analyzed PDF pages."
+        )
 
     return PdfExtractionResponse(
         filename=filename,

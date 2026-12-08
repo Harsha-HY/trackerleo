@@ -62,7 +62,7 @@ export function App() {
               </a>
 
               <Navbar
-                onGetStarted={() => setModalOpen(true)}
+                onGetStarted={() => navigateTo('dashboard')}
                 onOpenDashboard={() => navigateTo('dashboard')}
               />
 
@@ -74,7 +74,7 @@ export function App() {
                 <WhyLeoAxisSection />
               </main>
 
-              <FinalCtaAndFooter onGetStarted={() => setModalOpen(true)} />
+              <FinalCtaAndFooter onGetStarted={() => navigateTo('dashboard')} />
 
               <GetStartedModal open={modalOpen} onClose={() => setModalOpen(false)} />
             </div>

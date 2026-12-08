@@ -139,7 +139,7 @@ const API_BASE_URL = resolvePublicApiBaseUrl();
 
 export async function checkBackendHealth(): Promise<BackendHealthStatus | null> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 5000);
+  const timer = window.setTimeout(() => controller.abort(), 20000);
   try {
     const res = await fetch(`${API_BASE_URL}/api/health`, {
       method: 'GET',
@@ -244,11 +244,11 @@ export async function searchBusinessesWithPlaces(
   );
 }
 
-export async function extractPdfLeads(
+async function attemptExtractPdfOnce(
   file: File
 ): Promise<ApiCallResult<PdfExtractionResponse>> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 90000);
+  const timer = window.setTimeout(() => controller.abort(), 120000);
   const formData = new FormData();
   formData.append('file', file);
 
@@ -279,6 +279,7 @@ export async function extractPdfLeads(
       return {
         ok: false,
         error: 'PDF extraction timed out. Try a smaller PDF or retry extraction.',
+        statusCode: 504,
       };
     }
     return {
@@ -287,8 +288,28 @@ export async function extractPdfLeads(
         'Could not reach the LeoAxis FastAPI backend. Ensure the backend server is running on ' +
         API_BASE_URL +
         '.',
+      statusCode: 503,
     };
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+export async function extractPdfLeads(
+  file: File
+): Promise<ApiCallResult<PdfExtractionResponse>> {
+  const first = await attemptExtractPdfOnce(file);
+  if (first.ok) return first;
+
+  const isTransient =
+    first.statusCode === 502 ||
+    first.statusCode === 503 ||
+    first.statusCode === 504 ||
+    first.statusCode === undefined;
+
+  if (!isTransient) return first;
+
+  // Allow cold-starting backend containers or brief Gemini upstream spikes to settle before one automatic retry
+  await new Promise((resolve) => window.setTimeout(resolve, 2500));
+  return attemptExtractPdfOnce(file);
 }

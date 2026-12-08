@@ -7,7 +7,6 @@ import {
   FileUp,
   MessageSquareText,
   Search,
-  Settings,
   Sparkles,
   Star,
 } from 'lucide-react';
@@ -81,15 +80,6 @@ const SECTION_CONFIG: Record<
       'Multi-city lead discovery trends',
       'Website gap ratio by industry sector',
       'Outreach conversion funnel metrics',
-    ],
-  },
-  settings: {
-    icon: Settings,
-    stageLabel: 'Workspace Configuration Placeholder',
-    highlights: [
-      'Default target regions & industry preferences',
-      'Team member roles & notification rules',
-      'Future data & messaging integrations',
     ],
   },
 };

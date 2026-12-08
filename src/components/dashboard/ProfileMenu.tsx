@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ChevronDown, Settings, User } from 'lucide-react';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { usePlatformSettings } from '../../context/SettingsContext';
 import { WORKSPACE_ACCOUNT } from '../../data/dashboardData';
 import { DashboardNavId } from '../../types/dashboard';
 
 interface ProfileMenuProps {
-  onNavigate: (nav: DashboardNavId) => void;
+  onNavigate?: (nav: DashboardNavId) => void;
   onExitDashboard: () => void;
   variant?: 'topbar' | 'sidebar';
   collapsed?: boolean;
 }
 
 export function ProfileMenu({
-  onNavigate,
   onExitDashboard,
   variant = 'topbar',
   collapsed = false,
@@ -124,33 +123,6 @@ export function ProfileMenu({
               <p className="text-[13px] font-semibold text-[#0d0d0d]">{displayName}</p>
               <p className="text-[11.5px] text-[#575757] mt-0.5">{displayRole}</p>
               <p className="text-[11px] text-[#8a8a8a] mt-0.5">{displayEmail}</p>
-            </div>
-
-            <div className="py-1 space-y-0.5">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  onNavigate('settings');
-                }}
-                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-[#0d0d0d] hover:bg-[#f1f5f9] transition-colors cursor-pointer"
-              >
-                <User className="h-4 w-4 text-[#575757]" aria-hidden="true" />
-                <span>Workspace Profile</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  onNavigate('settings');
-                }}
-                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-[#0d0d0d] hover:bg-[#f1f5f9] transition-colors cursor-pointer"
-              >
-                <Settings className="h-4 w-4 text-[#575757]" aria-hidden="true" />
-                <span>Workspace Settings</span>
-              </button>
             </div>
 
             <div className="pt-1 border-t border-[#f1f1f1]">

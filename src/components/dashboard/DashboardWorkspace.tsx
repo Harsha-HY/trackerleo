@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import { useLeadsWorkspace } from '../../context/LeadsContext';
+import { checkBackendHealth } from '../../services/businessSearchApi';
 import { DashboardNavId } from '../../types/dashboard';
 import { AllLeadsPanel } from './AllLeadsPanel';
 import { AnalyticsPanel } from './AnalyticsPanel';
@@ -11,8 +12,6 @@ import { OverviewDashboard } from './OverviewDashboard';
 import { PdfImportHistoryPanel } from './PdfImportHistoryPanel';
 import { PdfImportPanel } from './PdfImportPanel';
 import { PriorityLeadsPanel } from './PriorityLeadsPanel';
-import { SupabaseAuthCard } from './SupabaseAuthCard';
-import { PlatformSettingsPanel } from './settings/PlatformSettingsPanel';
 
 interface DashboardWorkspaceProps {
   onExitDashboard: () => void;
@@ -22,6 +21,10 @@ export function DashboardWorkspace({ onExitDashboard }: DashboardWorkspaceProps)
   const [activeNav, setActiveNav] = useState<DashboardNavId>('overview');
   const [globalSearch, setGlobalSearch] = useState('');
   const { isLoading, syncError, refreshWorkspaceData } = useLeadsWorkspace();
+
+  useEffect(() => {
+    void checkBackendHealth();
+  }, []);
 
   const renderPanel = () => {
     switch (activeNav) {
@@ -61,8 +64,6 @@ export function DashboardWorkspace({ onExitDashboard }: DashboardWorkspaceProps)
         );
       case 'analytics':
         return <AnalyticsPanel />;
-      case 'settings':
-        return <PlatformSettingsPanel />;
     }
   };
 
@@ -93,8 +94,6 @@ export function DashboardWorkspace({ onExitDashboard }: DashboardWorkspaceProps)
           </button>
         </div>
       )}
-
-      <SupabaseAuthCard />
 
       {isLoading ? (
         <div className="rounded-3xl border border-[#e3e3e3] bg-white p-12 text-center space-y-3">

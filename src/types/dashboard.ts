@@ -6,8 +6,7 @@ export type DashboardNavId =
   | 'all-leads'
   | 'priority-leads'
   | 'outreach'
-  | 'analytics'
-  | 'settings';
+  | 'analytics';
 
 export type DateRangeKey =
   | 'today'

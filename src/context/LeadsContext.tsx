@@ -210,24 +210,16 @@ function hydrateLeadsWithOutreachDates(
 }
 
 export function LeadsProvider({ children }: { children: ReactNode }) {
-  const [leads, setLeads] = useState<BusinessLead[]>(() =>
-    isSupabaseConfigured ? [] : loadStoredLeads()
-  );
-  const [pdfImports, setPdfImports] = useState<PdfImportRecord[]>(() =>
-    isSupabaseConfigured ? [] : loadStoredPdfImports()
-  );
-  const [activities, setActivities] = useState<WorkspaceActivity[]>(() =>
-    isSupabaseConfigured ? [] : loadStoredActivities()
-  );
+  const [leads, setLeads] = useState<BusinessLead[]>(() => loadStoredLeads());
+  const [pdfImports, setPdfImports] = useState<PdfImportRecord[]>(() => loadStoredPdfImports());
+  const [activities, setActivities] = useState<WorkspaceActivity[]>(() => loadStoredActivities());
   const [outreachActivities, setOutreachActivities] = useState<OutreachActivityRecord[]>(() =>
-    isSupabaseConfigured ? [] : loadStoredOutreachActivities()
+    loadStoredOutreachActivities()
   );
-  const [followUps, setFollowUps] = useState<FollowUpItem[]>(() =>
-    isSupabaseConfigured ? [] : loadStoredFollowUps()
-  );
+  const [followUps, setFollowUps] = useState<FollowUpItem[]>(() => loadStoredFollowUps());
   const [notifications, setNotifications] = useState<WorkspaceNotification[]>([]);
 
-  const [isLoading, setIsLoading] = useState<boolean>(isSupabaseConfigured);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -247,12 +239,10 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    setIsLoading(true);
     setSyncError(null);
 
     const sessionRes = await profileService.getSessionUser();
     if (!sessionRes.ok) {
-      setSyncError(sessionRes.error.message);
       setSupabaseStatus('auth-required');
       setUserEmail(null);
       setIsLoading(false);
