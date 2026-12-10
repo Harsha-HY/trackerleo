@@ -337,21 +337,22 @@ export async function loginToDashboard(
       'Login request timed out. Please try again.'
     );
 
-  const first = await attempt();
-  if (first.ok || first.statusCode === 401 || first.statusCode === 422) {
-    return first;
+  let latest = await attempt();
+  for (const delayMs of [1500, 2500, 3500]) {
+    if (latest.ok || latest.statusCode === 401 || latest.statusCode === 422) {
+      return latest;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, delayMs));
+    latest = await attempt();
   }
-
-  // Automatic single retry when backend container is cold-starting
-  await new Promise((resolve) => window.setTimeout(resolve, 2000));
-  return attempt();
+  return latest;
 }
 
-export async function verifyDashboardSession(
+async function verifyDashboardSessionOnce(
   token: string
 ): Promise<ApiCallResult<DashboardVerifyResponse>> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 15000);
+  const timer = window.setTimeout(() => controller.abort(), 25000);
   try {
     const res = await fetch(`${API_BASE_URL}/api/auth/verify`, {
       method: 'GET',
@@ -366,8 +367,22 @@ export async function verifyDashboardSession(
     const data = (await res.json()) as DashboardVerifyResponse;
     return { ok: true, data };
   } catch {
-    return { ok: false, error: 'Could not verify session.' };
+    return { ok: false, error: 'Could not verify session.', statusCode: 503 };
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+export async function verifyDashboardSession(
+  token: string
+): Promise<ApiCallResult<DashboardVerifyResponse>> {
+  let latest = await verifyDashboardSessionOnce(token);
+  for (const delayMs of [1500, 2500, 3500]) {
+    if (latest.ok || latest.statusCode === 401) {
+      return latest;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, delayMs));
+    latest = await verifyDashboardSessionOnce(token);
+  }
+  return latest;
 }
