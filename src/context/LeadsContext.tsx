@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -215,6 +216,8 @@ function hydrateLeadsWithOutreachDates(
   });
 }
 
+const LEGACY_SHARED_MIGRATED_KEY = 'leoaxis_shared_migrated_v1';
+
 export function LeadsProvider({ children }: { children: ReactNode }) {
   const [leads, setLeads] = useState<BusinessLead[]>(() => loadStoredLeads());
   const [pdfImports, setPdfImports] = useState<PdfImportRecord[]>(() => loadStoredPdfImports());
@@ -225,7 +228,9 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   const [followUps, setFollowUps] = useState<FollowUpItem[]>(() => loadStoredFollowUps());
   const [notifications, setNotifications] = useState<WorkspaceNotification[]>([]);
 
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredDashboardToken()));
+  const migratingLegacyRef = useRef(false);
+  const hasLoadedSharedStateRef = useRef(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -240,9 +245,83 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
   const refreshWorkspaceData = useCallback(async () => {
     const sharedToken = getStoredDashboardToken();
     if (sharedToken) {
+      if (!hasLoadedSharedStateRef.current) {
+        setIsLoading(true);
+      }
       setSyncError(null);
-      const stateRes = await workspaceApi.getState();
+      let stateRes = await workspaceApi.getState();
+
+      if (
+        stateRes.ok &&
+        (stateRes.data.leads?.length ?? 0) === 0 &&
+        (stateRes.data.pdfImports?.length ?? 0) === 0 &&
+        !migratingLegacyRef.current
+      ) {
+        let alreadyMigrated = false;
+        try {
+          alreadyMigrated = window.localStorage.getItem(LEGACY_SHARED_MIGRATED_KEY) === '1';
+        } catch {
+          alreadyMigrated = false;
+        }
+        const legacyLeads = loadStoredLeads();
+        if (!alreadyMigrated && legacyLeads.length > 0) {
+          migratingLegacyRef.current = true;
+          try {
+            for (const legacyLead of legacyLeads) {
+              const created = await workspaceApi.createLead({
+                placeId: legacyLead.placeId ?? null,
+                businessName: legacyLead.businessName,
+                contactPerson: legacyLead.contactPerson ?? null,
+                category: legacyLead.category,
+                sector: legacyLead.sector ?? null,
+                phone: legacyLead.phone ?? null,
+                alternatePhone: legacyLead.alternatePhone ?? null,
+                email: legacyLead.email ?? null,
+                location: legacyLead.location,
+                city: legacyLead.city ?? null,
+                state: legacyLead.state ?? null,
+                country: legacyLead.country ?? null,
+                address: legacyLead.address ?? null,
+                website: legacyLead.website ?? null,
+                websiteStatus: legacyLead.websiteStatus,
+                googleMapsUrl: legacyLead.googleMapsUrl ?? null,
+                rating: legacyLead.rating ?? null,
+                reviewCount: legacyLead.reviewCount ?? null,
+                searchSource: legacyLead.searchSource ?? 'Migrated Local Lead',
+                sourcePdfName: legacyLead.sourcePdfName ?? null,
+                sourcePage: legacyLead.sourcePage ?? null,
+                rawExtractedText: legacyLead.rawExtractedText ?? null,
+                priority: legacyLead.priority,
+                notes: legacyLead.notes ?? '',
+                unverifiedReason: legacyLead.unverifiedReason ?? null,
+              });
+              if (
+                created.ok &&
+                legacyLead.outreachStatus &&
+                legacyLead.outreachStatus !== 'Not Contacted'
+              ) {
+                await workspaceApi.updateLead(created.data.lead.id, {
+                  outreachStatus: legacyLead.outreachStatus,
+                });
+              }
+            }
+            try {
+              window.localStorage.setItem(LEGACY_SHARED_MIGRATED_KEY, '1');
+            } catch {
+              // Ignore storage quota errors
+            }
+            const refreshed = await workspaceApi.getState();
+            if (refreshed.ok) {
+              stateRes = refreshed;
+            }
+          } finally {
+            migratingLegacyRef.current = false;
+          }
+        }
+      }
+
       if (stateRes.ok) {
+        hasLoadedSharedStateRef.current = true;
         const mappedOutreach = stateRes.data.outreachActivities ?? [];
         const mappedFollowUps = stateRes.data.followUps ?? [];
         const mappedLeads = hydrateLeadsWithOutreachDates(
@@ -349,9 +428,11 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
     void refreshWorkspaceData();
 
     const onLogin = () => {
+      hasLoadedSharedStateRef.current = false;
       void refreshWorkspaceData();
     };
     const onLogout = () => {
+      hasLoadedSharedStateRef.current = false;
       setLeads([]);
       setPdfImports([]);
       setOutreachActivities([]);

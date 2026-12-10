@@ -71,6 +71,8 @@ async function workspaceRequestOnce<T>(
   }
 }
 
+const WORKSPACE_RETRY_DELAYS_MS = [1500, 2500, 3500, 5000];
+
 async function workspaceRequest<T>(
   path: string,
   init?: RequestInit
@@ -80,13 +82,20 @@ async function workspaceRequest<T>(
     return { ok: false, error: 'Dashboard login required.', statusCode: 401 };
   }
 
-  const first = await workspaceRequestOnce<T>(path, token, init);
-  if (first.ok || first.statusCode === 400 || first.statusCode === 401 || first.statusCode === 404) {
-    return first;
+  let latest = await workspaceRequestOnce<T>(path, token, init);
+  for (const delayMs of WORKSPACE_RETRY_DELAYS_MS) {
+    if (
+      latest.ok ||
+      latest.statusCode === 400 ||
+      latest.statusCode === 401 ||
+      latest.statusCode === 404
+    ) {
+      return latest;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, delayMs));
+    latest = await workspaceRequestOnce<T>(path, token, init);
   }
-
-  await new Promise((resolve) => window.setTimeout(resolve, 1800));
-  return workspaceRequestOnce<T>(path, token, init);
+  return latest;
 }
 
 export interface WorkspaceStateBundle {
