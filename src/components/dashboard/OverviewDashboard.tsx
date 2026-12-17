@@ -54,7 +54,7 @@ export function OverviewDashboard({
   onGoToBusinessSearch,
 }: OverviewDashboardProps) {
   const { leads, followUps, pdfImports } = useLeadsWorkspace();
-  const [dateRange, setDateRange] = useState<DateRangeKey>('last-7-days');
+  const [dateRange, setDateRange] = useState<DateRangeKey>('last-30-days');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
 
