@@ -6,12 +6,29 @@ import sqlite3
 import threading
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 _DB_LOCK = threading.Lock()
 _PBKDF2_ITERATIONS = 120_000
+_IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _format_ist_timestamp(iso_str: Optional[str] = None) -> str:
+    """Format an ISO timestamp (or current time) into readable Indian Standard Time (IST)."""
+    try:
+        if iso_str:
+            normalized = iso_str.replace("Z", "+00:00")
+            dt = datetime.fromisoformat(normalized)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            ist_dt = dt.astimezone(_IST)
+        else:
+            ist_dt = datetime.now(_IST)
+        return ist_dt.strftime("%d %b %Y, %I:%M %p IST")
+    except Exception:
+        return datetime.now(_IST).strftime("%d %b %Y, %I:%M %p IST")
 
 
 class WorkspaceDbError(Exception):
@@ -327,16 +344,18 @@ def _row_to_followup(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def _row_to_activity(row: sqlite3.Row) -> dict[str, Any]:
+    created_at = row["created_at"]
     return {
         "id": row["id"],
         "type": row["type"],
         "title": row["title"],
         "description": row["description"],
-        "timestamp": row["timestamp"],
+        "timestamp": _format_ist_timestamp(created_at),
         "meta": row["meta"] or "",
         "leadId": row["lead_id"],
         "actorName": row["actor_name"],
         "actorRole": row["actor_role"],
+        "createdAt": created_at,
     }
 
 
@@ -352,7 +371,7 @@ def _insert_activity(
     actor_role: Optional[str] = None,
 ) -> None:
     now = _now_iso()
-    ts = datetime.now(timezone.utc).strftime("%I:%M %p UTC")
+    ts = _format_ist_timestamp(now)
     conn.execute(
         """
         INSERT INTO activity_logs (
@@ -765,16 +784,19 @@ def get_employee_details(employee_id: str) -> Optional[dict[str, Any]]:
                     (employee_id,),
                 ).fetchall()
             ]
+            emp_name = emp_row["name"]
             activities = [
                 _row_to_activity(r)
                 for r in conn.execute(
                     """
-                    SELECT al.* FROM activity_logs al
-                    JOIN businesses b ON b.id = al.lead_id
+                    SELECT DISTINCT al.* FROM activity_logs al
+                    LEFT JOIN businesses b ON b.id = al.lead_id
                     WHERE b.assigned_employee_id = ?
-                    ORDER BY al.created_at DESC LIMIT 30
+                       OR (al.actor_name = ? AND al.actor_role = 'employee')
+                       OR (al.actor_role = 'admin' AND al.description LIKE ?)
+                    ORDER BY al.created_at DESC LIMIT 250
                     """,
-                    (employee_id,),
+                    (employee_id, emp_name, f"%{emp_name}%"),
                 ).fetchall()
             ]
             _hydrate_lead_dates(leads, outreach, followups)
@@ -922,7 +944,7 @@ def get_workspace_state(
                         SELECT al.* FROM activity_logs al
                         JOIN businesses b ON b.id = al.lead_id
                         WHERE b.assigned_employee_id = ?
-                        ORDER BY al.created_at DESC LIMIT 30
+                        ORDER BY al.created_at DESC LIMIT 100
                         """,
                         (employee_id,),
                     ).fetchall()
@@ -957,7 +979,7 @@ def get_workspace_state(
                 ).fetchall()
             ]
             act_rows = conn.execute(
-                "SELECT * FROM activity_logs ORDER BY created_at DESC LIMIT 30"
+                "SELECT * FROM activity_logs ORDER BY created_at DESC LIMIT 100"
             ).fetchall()
 
             _hydrate_lead_dates(leads, outreach, followups)

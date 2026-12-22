@@ -1,4 +1,4 @@
-import { ReactNode, useState } from 'react';
+import { CSSProperties, ReactNode, useState } from 'react';
 import { usePlatformSettings } from '../../context/SettingsContext';
 import { DashboardNavId } from '../../types/dashboard';
 import { Sidebar } from './Sidebar';
@@ -25,12 +25,27 @@ export function AppLayout({
 }: AppLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const { settings, resolvedTheme } = usePlatformSettings();
+  const { settings, resolvedTheme, activeThemePreset, customFontColor } =
+    usePlatformSettings();
+
+  const themeVars = {
+    '--la-bg': activeThemePreset.bg,
+    '--la-surface': activeThemePreset.surface,
+    '--la-surface-2': activeThemePreset.surface2,
+    '--la-border': activeThemePreset.border,
+    '--la-text': customFontColor || activeThemePreset.text,
+    '--la-muted': activeThemePreset.muted,
+    '--la-accent': activeThemePreset.accent,
+    '--la-accent-fg': activeThemePreset.accentFg,
+    '--la-hover': activeThemePreset.hoverBg,
+  } as CSSProperties;
 
   return (
     <div
+      data-dashboard-shell={activeThemePreset.id}
       data-dashboard-theme={resolvedTheme}
       data-dashboard-density={settings.appearance.density}
+      style={themeVars}
       className="min-h-screen flex bg-[#f6f8fb] text-[#0d0d0d] transition-colors duration-200"
     >
       <Sidebar

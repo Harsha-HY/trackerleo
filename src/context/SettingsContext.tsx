@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import { DEFAULT_PLATFORM_SETTINGS } from '../data/settingsData';
+import { DashboardThemePreset, resolveThemePreset } from '../data/themePresets';
 import { PlatformSettingsState } from '../types/settings';
 
 const SETTINGS_STORAGE_KEY = 'leoaxis_platform_settings_v1';
@@ -49,6 +50,8 @@ function saveStoredSettings(settings: PlatformSettingsState): void {
 interface SettingsContextValue {
   settings: PlatformSettingsState;
   resolvedTheme: 'light' | 'dark';
+  activeThemePreset: DashboardThemePreset;
+  customFontColor: string;
   updateSettingsSection: <K extends keyof PlatformSettingsState>(
     section: K,
     value: PlatformSettingsState[K]
@@ -77,12 +80,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     saveStoredSettings(settings);
   }, [settings]);
 
-  const resolvedTheme: 'light' | 'dark' =
-    settings.appearance.theme === 'system'
-      ? systemDark
-        ? 'dark'
-        : 'light'
-      : settings.appearance.theme;
+  const activeThemePreset = useMemo(
+    () => resolveThemePreset(settings.appearance.theme, systemDark),
+    [settings.appearance.theme, systemDark]
+  );
+
+  const resolvedTheme: 'light' | 'dark' = activeThemePreset.mode;
+  const customFontColor = (settings.appearance.fontColor ?? '').trim();
 
   const updateSettingsSection = <K extends keyof PlatformSettingsState>(
     section: K,
@@ -102,10 +106,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     () => ({
       settings,
       resolvedTheme,
+      activeThemePreset,
+      customFontColor,
       updateSettingsSection,
       resetAllSettings,
     }),
-    [settings, resolvedTheme]
+    [settings, resolvedTheme, activeThemePreset, customFontColor]
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

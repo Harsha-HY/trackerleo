@@ -6,6 +6,7 @@ import { DASHBOARD_NAV_META } from '../../data/dashboardData';
 import { DashboardNavId } from '../../types/dashboard';
 import { NotificationMenu } from './NotificationMenu';
 import { ProfileMenu } from './ProfileMenu';
+import { ThemeCustomizerMenu } from './ThemeCustomizerMenu';
 
 interface TopbarProps {
   activeNav: DashboardNavId;
@@ -104,6 +105,8 @@ export function Topbar({
               </button>
             )}
           </div>
+
+          <ThemeCustomizerMenu />
 
           <NotificationMenu />
 

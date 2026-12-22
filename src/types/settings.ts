@@ -59,12 +59,22 @@ export interface NotificationSettings {
   inAppNotifications: boolean;
 }
 
-export type ThemePreference = 'light' | 'dark' | 'system';
+export type ThemePreference =
+  | 'light'
+  | 'dark'
+  | 'system'
+  | 'obsidian'
+  | 'stealth'
+  | 'espresso'
+  | 'forest'
+  | 'ivory'
+  | 'sand';
 export type DensityPreference = 'comfortable' | 'compact';
 
 export interface AppearanceSettings {
   theme: ThemePreference;
   density: DensityPreference;
+  fontColor?: string;
 }
 
 export interface PlatformSettingsState {

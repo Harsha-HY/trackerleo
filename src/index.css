@@ -84,70 +84,90 @@
   }
 }
 
-/* Dashboard Theme & Density Overrides (scoped strictly to dashboard shell) */
-[data-dashboard-theme="dark"] {
-  background-color: #0b0d12;
-  color: #f3f4f6;
+/* Dashboard Theme & Font Color System (scoped strictly to dashboard shell) */
+[data-dashboard-shell] {
+  background-color: var(--la-bg) !important;
+  color: var(--la-text) !important;
 }
 
-[data-dashboard-theme="dark"] aside > div,
-[data-dashboard-theme="dark"] header.sticky {
-  background-color: #11141c !important;
-  border-color: #232836 !important;
-  color: #f3f4f6;
+[data-dashboard-shell] aside > div,
+[data-dashboard-shell] header.sticky {
+  background-color: var(--la-surface) !important;
+  border-color: var(--la-border) !important;
+  color: var(--la-text) !important;
 }
 
-[data-dashboard-theme="dark"] section,
-[data-dashboard-theme="dark"] article,
-[data-dashboard-theme="dark"] .bg-white {
-  background-color: #141822 !important;
-  border-color: #252b3b !important;
-  color: #f3f4f6 !important;
+[data-dashboard-shell] section,
+[data-dashboard-shell] article,
+[data-dashboard-shell] .bg-white {
+  background-color: var(--la-surface) !important;
+  border-color: var(--la-border) !important;
+  color: var(--la-text) !important;
 }
 
-[data-dashboard-theme="dark"] .bg-\[\#fafbfc\],
-[data-dashboard-theme="dark"] .bg-\[\#f9fafb\],
-[data-dashboard-theme="dark"] .bg-\[\#f8fafc\],
-[data-dashboard-theme="dark"] .bg-\[\#f7f8fa\],
-[data-dashboard-theme="dark"] .bg-\[\#f4f6f8\],
-[data-dashboard-theme="dark"] .bg-\[\#f1f5f9\] {
-  background-color: #1b202d !important;
-  border-color: #2b3245 !important;
+[data-dashboard-shell] .bg-\[\#fafbfc\],
+[data-dashboard-shell] .bg-\[\#f9fafb\],
+[data-dashboard-shell] .bg-\[\#f8fafc\],
+[data-dashboard-shell] .bg-\[\#f7f8fa\],
+[data-dashboard-shell] .bg-\[\#f4f6f8\],
+[data-dashboard-shell] .bg-\[\#f1f5f9\] {
+  background-color: var(--la-surface-2) !important;
+  border-color: var(--la-border) !important;
 }
 
-[data-dashboard-theme="dark"] .text-\[\#0d0d0d\] {
-  color: #f3f4f6 !important;
+[data-dashboard-shell] .text-\[\#0d0d0d\],
+[data-dashboard-shell] h1,
+[data-dashboard-shell] h2,
+[data-dashboard-shell] h3,
+[data-dashboard-shell] h4,
+[data-dashboard-shell] strong {
+  color: var(--la-text) !important;
 }
 
-[data-dashboard-theme="dark"] .text-\[\#575757\],
-[data-dashboard-theme="dark"] .text-\[\#64748b\],
-[data-dashboard-theme="dark"] .text-\[\#737373\],
-[data-dashboard-theme="dark"] .text-\[\#8a8a8a\] {
-  color: #9ca3af !important;
+[data-dashboard-shell] .text-\[\#575757\],
+[data-dashboard-shell] .text-\[\#64748b\],
+[data-dashboard-shell] .text-\[\#737373\],
+[data-dashboard-shell] .text-\[\#8a8a8a\] {
+  color: var(--la-muted) !important;
 }
 
-[data-dashboard-theme="dark"] .border-\[\#e3e3e3\],
-[data-dashboard-theme="dark"] .border-\[\#ececec\],
-[data-dashboard-theme="dark"] .border-\[\#e5e7eb\],
-[data-dashboard-theme="dark"] .border-\[\#f1f1f1\],
-[data-dashboard-theme="dark"] .border-\[\#f1f3f5\] {
-  border-color: #252b3b !important;
+[data-dashboard-shell] .border-\[\#e3e3e3\],
+[data-dashboard-shell] .border-\[\#ececec\],
+[data-dashboard-shell] .border-\[\#e5e7eb\],
+[data-dashboard-shell] .border-\[\#f1f1f1\],
+[data-dashboard-shell] .border-\[\#f1f3f5\],
+[data-dashboard-shell] .divide-\[\#f1f3f5\] > :not(:last-child) {
+  border-color: var(--la-border) !important;
 }
 
-[data-dashboard-theme="dark"] input,
-[data-dashboard-theme="dark"] select,
-[data-dashboard-theme="dark"] textarea {
-  background-color: #0f131b !important;
-  border-color: #2e3649 !important;
-  color: #f3f4f6 !important;
+[data-dashboard-shell] input:not([type="checkbox"]):not([type="color"]),
+[data-dashboard-shell] select,
+[data-dashboard-shell] textarea {
+  background-color: var(--la-surface-2) !important;
+  border-color: var(--la-border) !important;
+  color: var(--la-text) !important;
 }
 
-[data-dashboard-theme="dark"] table thead tr {
-  background-color: #181d29 !important;
+[data-dashboard-shell] input::placeholder,
+[data-dashboard-shell] textarea::placeholder {
+  color: var(--la-muted) !important;
 }
 
-[data-dashboard-theme="dark"] table tbody tr:hover {
-  background-color: #1c2230 !important;
+[data-dashboard-shell] .bg-\[\#0d0d0d\] {
+  background-color: var(--la-accent) !important;
+  color: var(--la-accent-fg) !important;
+}
+
+[data-dashboard-shell] .bg-\[\#0d0d0d\] * {
+  color: var(--la-accent-fg) !important;
+}
+
+[data-dashboard-shell] table thead tr {
+  background-color: var(--la-surface-2) !important;
+}
+
+[data-dashboard-shell] table tbody tr:hover {
+  background-color: var(--la-hover) !important;
 }
 
 [data-dashboard-density="compact"] main {

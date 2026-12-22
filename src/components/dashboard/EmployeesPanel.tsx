@@ -10,6 +10,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  History,
   Loader2,
   Mail,
   MessageSquare,
@@ -35,7 +36,7 @@ import {
   LeadPriorityLevel,
   OUTREACH_STATUS_OPTIONS,
 } from '../../types/lead';
-import { formatFieldOrFallback } from '../../utils/leadUtils';
+import { formatFieldOrFallback, formatIstDateTime } from '../../utils/leadUtils';
 import { LeadDetailDrawer } from './LeadDetailDrawer';
 import { PageHeader } from './PageHeader';
 import { StatusBadge } from './StatusBadge';
@@ -47,7 +48,7 @@ interface EmployeesPanelProps {
   onClearInitialSelection?: () => void;
 }
 
-type ProfileTab = 'leads' | 'outreach' | 'followups';
+type ProfileTab = 'leads' | 'outreach' | 'followups' | 'history';
 
 interface EmployeeFormState {
   name: string;
@@ -506,6 +507,10 @@ export function EmployeesPanel({
                       <span>{inspectedEmployee.phone}</span>
                     </span>
                   )}
+                  <span className="inline-flex items-center gap-1.5 text-[12px] text-[#64748b]">
+                    <History className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Joined {formatIstDateTime(inspectedEmployee.createdAt)}</span>
+                  </span>
                 </div>
                 {inspectedEmployee.notes && (
                   <p className="mt-2 text-[12.5px] text-[#64748b]">
@@ -591,6 +596,11 @@ export function EmployeesPanel({
                     id: 'followups' as ProfileTab,
                     label: `Follow-ups (${inspectedFollowUps.length})`,
                     icon: CalendarClock,
+                  },
+                  {
+                    id: 'history' as ProfileTab,
+                    label: `Full History (${profileDetails?.activities.length ?? 0})`,
+                    icon: History,
                   },
                 ]
               ).map((tab) => {
@@ -778,8 +788,8 @@ export function EmployeesPanel({
                           <p className="mt-0.5 text-[12px] text-[#575757]">{act.notes}</p>
                         )}
                       </div>
-                      <div className="text-right text-[12px] text-[#64748b]">
-                        <div>Date: {act.contactDate}</div>
+                      <div className="text-right text-[12px] text-[#64748b] tabular-nums">
+                        <div>{formatIstDateTime(act.createdAt)}</div>
                         {act.actorName && <div>Logged by {act.actorName}</div>}
                       </div>
                     </div>
@@ -838,6 +848,44 @@ export function EmployeesPanel({
                     </div>
                   );
                 })
+              )}
+            </div>
+          )}
+
+          {profileTab === 'history' && (
+            <div className="divide-y divide-[#f1f3f5]">
+              {(profileDetails?.activities ?? []).length === 0 ? (
+                <div className="p-12 text-center text-[13.5px] text-[#575757]">
+                  No activity history recorded for {inspectedEmployee.name} yet.
+                </div>
+              ) : (
+                (profileDetails?.activities ?? []).map((act) => (
+                  <div
+                    key={act.id}
+                    className="p-4 sm:px-6 flex flex-wrap items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-[#0d0d0d] text-[13.5px]">
+                          {act.title}
+                        </span>
+                        <span className="rounded-md bg-[#f4f6f8] border border-[#e3e3e3] px-2 py-0.5 text-[10.5px] font-medium text-[#575757]">
+                          {act.meta}
+                        </span>
+                        {act.actorName && (
+                          <span className="rounded-md bg-[#0099ff]/10 px-2 py-0.5 text-[10.5px] font-medium text-[#0077ff]">
+                            {act.actorName}
+                            {act.actorRole === 'admin' ? ' (Admin)' : ''}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-[12.5px] text-[#575757]">{act.description}</p>
+                    </div>
+                    <span className="shrink-0 text-[11.5px] text-[#64748b] tabular-nums">
+                      {act.createdAt ? formatIstDateTime(act.createdAt) : act.timestamp}
+                    </span>
+                  </div>
+                ))
               )}
             </div>
           )}

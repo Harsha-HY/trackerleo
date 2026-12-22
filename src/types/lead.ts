@@ -156,6 +156,7 @@ export interface WorkspaceActivity {
   leadId?: string | null;
   actorName?: string | null;
   actorRole?: string | null;
+  createdAt?: string;
 }
 
 export interface EmployeeStats {

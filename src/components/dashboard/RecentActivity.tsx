@@ -1,6 +1,7 @@
 import { Activity, CalendarClock, MessageSquare, Search, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useLeadsWorkspace } from '../../context/LeadsContext';
 import { WorkspaceActivity } from '../../types/lead';
+import { formatIstDateTime } from '../../utils/leadUtils';
 
 const ACTIVITY_STYLE: Record<
   WorkspaceActivity['type'],
@@ -27,7 +28,7 @@ export function RecentActivity() {
           <p className="mt-0.5 text-[12.5px] text-[#575757]">Workspace action timeline</p>
         </div>
         <span className="rounded-full bg-[#f4f6f8] border border-[#e3e3e3] px-2.5 py-0.5 text-[10.5px] font-medium text-[#575757]">
-          Live Log
+          Live Log • IST
         </span>
       </div>
 
@@ -44,9 +45,10 @@ export function RecentActivity() {
         </div>
       ) : (
         <ol className="space-y-4">
-          {activities.slice(0, 6).map((item) => {
+          {activities.slice(0, 8).map((item) => {
             const config = ACTIVITY_STYLE[item.type];
             const Icon = config.icon;
+            const displayTime = item.createdAt ? formatIstDateTime(item.createdAt) : item.timestamp;
             return (
               <li
                 key={item.id}
@@ -58,18 +60,27 @@ export function RecentActivity() {
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                     <p className="text-[13px] font-semibold text-[#0d0d0d] truncate">
                       {item.title}
                     </p>
-                    <span className="shrink-0 text-[11px] text-[#8a8a8a]">{item.timestamp}</span>
+                    <span className="shrink-0 text-[10.5px] text-[#8a8a8a] tabular-nums">
+                      {displayTime}
+                    </span>
                   </div>
                   <p className="mt-0.5 text-[12px] text-[#575757] leading-relaxed">
                     {item.description}
                   </p>
-                  <span className="mt-1.5 inline-block rounded-md bg-[#f8fafc] border border-[#e5e7eb] px-2 py-0.5 text-[10.5px] font-medium text-[#64748b]">
-                    {item.meta}
-                  </span>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-block rounded-md bg-[#f8fafc] border border-[#e5e7eb] px-2 py-0.5 text-[10.5px] font-medium text-[#64748b]">
+                      {item.meta}
+                    </span>
+                    {item.actorName && (
+                      <span className="inline-block rounded-md bg-[#0099ff]/10 px-2 py-0.5 text-[10.5px] font-medium text-[#0077ff]">
+                        {item.actorName}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </li>
             );
