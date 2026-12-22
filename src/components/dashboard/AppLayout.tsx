@@ -9,6 +9,7 @@ interface AppLayoutProps {
   onSelectNav: (nav: DashboardNavId) => void;
   globalSearch: string;
   onGlobalSearchChange: (value: string) => void;
+  onAddEmployee?: () => void;
   onExitDashboard: () => void;
   children: ReactNode;
 }
@@ -18,6 +19,7 @@ export function AppLayout({
   onSelectNav,
   globalSearch,
   onGlobalSearchChange,
+  onAddEmployee,
   onExitDashboard,
   children,
 }: AppLayoutProps) {
@@ -48,6 +50,7 @@ export function AppLayout({
           globalSearch={globalSearch}
           onGlobalSearchChange={onGlobalSearchChange}
           onOpenMobileSidebar={() => setMobileDrawerOpen(true)}
+          onAddEmployee={onAddEmployee}
           onExitDashboard={onExitDashboard}
         />
 

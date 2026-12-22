@@ -10,7 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { UpdateLeadDetailsInput } from '../../context/LeadsContext';
+import { useLeadsWorkspace, UpdateLeadDetailsInput } from '../../context/LeadsContext';
 import {
   BusinessLead,
   LeadOutreachStatus,
@@ -37,6 +37,7 @@ interface LeadDetailDrawerProps {
   onChangeOutreachStatus: (id: string, status: LeadOutreachStatus) => void;
   onSaveNotes: (id: string, notes: string) => void;
   onUpdateDetails?: (id: string, patch: UpdateLeadDetailsInput) => void;
+  onChangeAssignee?: (id: string, employeeId: string | null) => void;
   onRequestDelete: (lead: BusinessLead) => void;
 }
 
@@ -50,8 +51,10 @@ export function LeadDetailDrawer({
   onChangeOutreachStatus,
   onSaveNotes,
   onUpdateDetails,
+  onChangeAssignee,
   onRequestDelete,
 }: LeadDetailDrawerProps) {
+  const { isAdmin, employees, updateLeadAssignee } = useLeadsWorkspace();
   const [notesDraft, setNotesDraft] = useState('');
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [notesSaved, setNotesSaved] = useState(false);
@@ -487,8 +490,40 @@ export function LeadDetailDrawer({
                 </div>
               </dl>
 
-              {/* Editable Verification, Priority & Outreach Controls */}
+              {/* Editable Verification, Priority, Assignment & Outreach Controls */}
               <div className="space-y-3.5">
+                <div className="rounded-2xl border border-[#e3e3e3] bg-[#f9fafb] p-3.5">
+                  <span className="block text-[11px] font-medium text-[#64748b] mb-1.5">
+                    Assigned Employee
+                  </span>
+                  {isAdmin ? (
+                    <select
+                      aria-label="Assign business client to employee"
+                      value={lead.assignedEmployeeId ?? ''}
+                      onChange={(e) => {
+                        const empId = e.target.value || null;
+                        if (onChangeAssignee) {
+                          onChangeAssignee(lead.id, empId);
+                        } else {
+                          void updateLeadAssignee(lead.id, empId);
+                        }
+                      }}
+                      className="w-full rounded-xl border border-[#e3e3e3] bg-white px-3 py-2 text-[13px] font-medium text-[#0d0d0d] focus:border-[#0099ff] focus:outline-none"
+                    >
+                      <option value="">Unassigned (Admin Pool)</option>
+                      {employees.map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.name} ({emp.email}){!emp.isActive ? ' [Paused]' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="text-[13px] font-semibold text-[#0d0d0d]">
+                      {lead.assignedEmployee || 'Assigned to You'}
+                    </p>
+                  )}
+                </div>
+
                 {onChangeWebsiteVerification && (
                   <label className="block">
                     <span className="block text-[12px] font-semibold text-[#0d0d0d] mb-1.5">
@@ -584,14 +619,16 @@ export function LeadDetailDrawer({
                     <span>{notesSaved ? 'Notes Saved' : 'Save Notes'}</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onRequestDelete(lead)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[12.5px] font-semibold px-4 py-2 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Delete Lead</span>
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => onRequestDelete(lead)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[12.5px] font-semibold px-4 py-2 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Delete Lead</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

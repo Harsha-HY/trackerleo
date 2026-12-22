@@ -85,6 +85,7 @@ function mapApiBusinessToCandidate(
 export function PdfImportPanel({ onNavigate }: PdfImportPanelProps) {
   const {
     leads,
+    employees,
     importPdfLeads,
     recordFailedPdfImport,
   } = useLeadsWorkspace();
@@ -93,6 +94,7 @@ export function PdfImportPanel({ onNavigate }: PdfImportPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [queue, setQueue] = useState<QueuedPdfFile[]>([]);
   const [activeQueueId, setActiveQueueId] = useState<string | null>(null);
+  const [assignEmployeeId, setAssignEmployeeId] = useState<string>('');
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessingAll, setIsProcessingAll] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
@@ -422,6 +424,7 @@ export function PdfImportPanel({ onNavigate }: PdfImportPanelProps) {
       candidates: activeItem.candidates,
       file: activeItem.file,
       storePdfInStorage: settings.leadManagement.storeOriginalPdfInSupabase,
+      assignEmployeeId: assignEmployeeId || null,
     });
     setIsImporting(false);
 
@@ -685,6 +688,21 @@ export function PdfImportPanel({ onNavigate }: PdfImportPanelProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {employees.length > 0 && activeItem.status !== 'imported' && (
+                <select
+                  aria-label="Assign imported leads to employee"
+                  value={assignEmployeeId}
+                  onChange={(e) => setAssignEmployeeId(e.target.value)}
+                  className="rounded-full border border-[#e3e3e3] bg-[#fafafa] px-3.5 py-1.5 text-[12px] font-medium text-[#0d0d0d] focus:border-[#0099ff] focus:outline-none"
+                >
+                  <option value="">Assign on import: Admin Pool</option>
+                  {employees.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      Assign to {emp.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
                 onClick={handleSelectAllValid}

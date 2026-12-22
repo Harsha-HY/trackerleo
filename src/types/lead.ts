@@ -68,6 +68,7 @@ export interface BusinessLead {
   unverifiedReason?: string | null;
   websiteAssessment?: string | null;
   contactPerson?: string | null;
+  assignedEmployeeId?: string | null;
   assignedEmployee?: string | null;
   lastContactedDate?: string | null;
   nextFollowUpDate?: string | null;
@@ -129,6 +130,8 @@ export interface OutreachActivityRecord {
   responseReceived: string;
   notes: string;
   nextFollowUpDate: string | null;
+  actorName?: string | null;
+  actorRole?: string | null;
   createdAt: string;
 }
 
@@ -150,6 +153,43 @@ export interface WorkspaceActivity {
   description: string;
   timestamp: string;
   meta: string;
+  leadId?: string | null;
+  actorName?: string | null;
+  actorRole?: string | null;
+}
+
+export interface EmployeeStats {
+  assignedLeadsCount: number;
+  highPriorityCount: number;
+  contactedCount: number;
+  interestedCount: number;
+  convertedCount: number;
+  followUpsDueCount: number;
+  followUpsScheduledCount: number;
+  outreachLoggedCount: number;
+  conversionRate: number;
+  lastActivityAt: string | null;
+}
+
+export interface EmployeeProfile {
+  id: string;
+  name: string;
+  email: string;
+  roleTitle: string;
+  phone: string | null;
+  notes: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  stats: EmployeeStats;
+}
+
+export interface EmployeeDetailsBundle {
+  employee: EmployeeProfile;
+  leads: BusinessLead[];
+  outreachActivities: OutreachActivityRecord[];
+  followUps: FollowUpItem[];
+  activities: WorkspaceActivity[];
 }
 
 export interface WorkspaceNotification {
@@ -165,6 +205,7 @@ export interface LeadFilterCriteria {
   sector: string;
   location?: string;
   sourcePdf?: string;
+  assignedEmployee?: string;
   websiteStatus: 'All' | LeadWebsiteStatus;
   priority: 'All' | LeadPriorityLevel;
   outreachStatus: 'All' | LeadOutreachStatus;

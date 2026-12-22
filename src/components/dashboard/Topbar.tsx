@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ChevronRight, HelpCircle, Menu, Search, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, HelpCircle, Menu, Search, UserPlus, X } from 'lucide-react';
+import { useLeadsWorkspace } from '../../context/LeadsContext';
 import { DASHBOARD_NAV_META } from '../../data/dashboardData';
 import { DashboardNavId } from '../../types/dashboard';
 import { NotificationMenu } from './NotificationMenu';
@@ -12,6 +13,7 @@ interface TopbarProps {
   globalSearch: string;
   onGlobalSearchChange: (value: string) => void;
   onOpenMobileSidebar: () => void;
+  onAddEmployee?: () => void;
   onExitDashboard: () => void;
 }
 
@@ -21,10 +23,12 @@ export function Topbar({
   globalSearch,
   onGlobalSearchChange,
   onOpenMobileSidebar,
+  onAddEmployee,
   onExitDashboard,
 }: TopbarProps) {
   const [helpOpen, setHelpOpen] = useState(false);
   const helpRef = useRef<HTMLDivElement | null>(null);
+  const { isAdmin, currentUserName } = useLeadsWorkspace();
   const meta = DASHBOARD_NAV_META[activeNav];
 
   useEffect(() => {
@@ -103,6 +107,17 @@ export function Topbar({
 
           <NotificationMenu />
 
+          {isAdmin && onAddEmployee && (
+            <button
+              type="button"
+              onClick={onAddEmployee}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#0d0d0d] hover:bg-[#0099ff] text-white px-3.5 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer"
+            >
+              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Add Employee</span>
+            </button>
+          )}
+
           {/* Help Icon + Popover */}
           <div ref={helpRef} className="relative">
             <button
@@ -125,11 +140,12 @@ export function Topbar({
                   className="absolute right-0 top-full mt-2 z-50 w-72 rounded-2xl border border-[#e3e3e3] bg-white p-4 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.2)]"
                 >
                   <p className="text-[13px] font-semibold text-[#0d0d0d]">
-                    Local Workspace Guide
+                    {isAdmin ? 'Admin Workspace Guide' : `${currentUserName} • Employee Guide`}
                   </p>
                   <p className="mt-1.5 text-[12px] leading-relaxed text-[#575757]">
-                    This workspace tracks actual local records with zero fabricated data. Metrics
-                    and charts update dynamically as business prospects are discovered.
+                    {isAdmin
+                      ? 'Upload PDFs, create employee accounts, assign clients, and monitor live team updates in real time.'
+                      : 'Manage all business clients assigned to you. Log calls, WhatsApp, follow-ups, and notes — updates sync automatically.'}
                   </p>
                   <div className="mt-3 pt-3 border-t border-[#f1f1f1]">
                     <button

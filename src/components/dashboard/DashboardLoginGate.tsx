@@ -10,39 +10,18 @@ import {
   DASHBOARD_LOGIN_EVENT,
   DASHBOARD_LOGOUT_EVENT,
   DASHBOARD_SESSION_STORAGE_KEY,
-  getStoredDashboardToken,
+  getStoredDashboardSession,
 } from '../../services/workspaceApi';
+import { DashboardSessionInfo } from '../../types/dashboard';
 
 const SESSION_STORAGE_KEY = DASHBOARD_SESSION_STORAGE_KEY;
 export { DASHBOARD_LOGIN_EVENT, DASHBOARD_LOGOUT_EVENT };
 
-interface StoredDashboardSession {
-  token: string;
-  email: string;
-  expiresAt: number;
+function readStoredSession(): DashboardSessionInfo | null {
+  return getStoredDashboardSession();
 }
 
-function readStoredSession(): StoredDashboardSession | null {
-  try {
-    if (!getStoredDashboardToken()) return null;
-    const raw =
-      window.sessionStorage.getItem(SESSION_STORAGE_KEY) ||
-      window.localStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredDashboardSession>;
-    if (!parsed.token || !parsed.email || !parsed.expiresAt) return null;
-    if (parsed.expiresAt * 1000 <= Date.now()) return null;
-    return {
-      token: parsed.token,
-      email: parsed.email,
-      expiresAt: parsed.expiresAt,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function saveStoredSession(session: StoredDashboardSession): void {
+function saveStoredSession(session: DashboardSessionInfo): void {
   try {
     const serialized = JSON.stringify(session);
     window.sessionStorage.setItem(SESSION_STORAGE_KEY, serialized);
@@ -71,7 +50,7 @@ export function DashboardLoginGate({
   children,
   onBackToLanding,
 }: DashboardLoginGateProps) {
-  const [session, setSession] = useState<StoredDashboardSession | null>(() =>
+  const [session, setSession] = useState<DashboardSessionInfo | null>(() =>
     readStoredSession()
   );
   const [checking, setChecking] = useState<boolean>(() => Boolean(readStoredSession()));
@@ -103,8 +82,17 @@ export function DashboardLoginGate({
     void verifyDashboardSession(current.token).then((res) => {
       if (!active) return;
       if (res.ok && res.data.authenticated) {
-        setSession(current);
-      } else if (!res.ok && res.statusCode === 401) {
+        const refreshed: DashboardSessionInfo = {
+          token: current.token,
+          email: res.data.email,
+          role: res.data.role === 'employee' ? 'employee' : 'admin',
+          name: res.data.name || current.name,
+          employeeId: res.data.employee_id ?? null,
+          expiresAt: current.expiresAt,
+        };
+        saveStoredSession(refreshed);
+        setSession(refreshed);
+      } else if (!res.ok && (res.statusCode === 401 || res.statusCode === 403)) {
         clearDashboardSession();
         setSession(null);
       }
@@ -135,9 +123,12 @@ export function DashboardLoginGate({
       return;
     }
 
-    const nextSession: StoredDashboardSession = {
+    const nextSession: DashboardSessionInfo = {
       token: res.data.token,
       email: res.data.email,
+      role: res.data.role === 'employee' ? 'employee' : 'admin',
+      name: res.data.name || res.data.email,
+      employeeId: res.data.employee_id ?? null,
       expiresAt: res.data.expires_at,
     };
     saveStoredSession(nextSession);

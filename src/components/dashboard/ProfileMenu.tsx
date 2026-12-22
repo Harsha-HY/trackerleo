@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ChevronDown, LogOut } from 'lucide-react';
+import { useLeadsWorkspace } from '../../context/LeadsContext';
 import { usePlatformSettings } from '../../context/SettingsContext';
 import { WORKSPACE_ACCOUNT } from '../../data/dashboardData';
 import { DashboardNavId } from '../../types/dashboard';
@@ -21,18 +22,21 @@ export function ProfileMenu({
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const { settings } = usePlatformSettings();
+  const { currentUserName, userEmail, isAdmin } = useLeadsWorkspace();
 
-  const displayName = settings.profile.fullName.trim() || WORKSPACE_ACCOUNT.name;
-  const displayRole = settings.profile.jobTitle.trim() || WORKSPACE_ACCOUNT.role;
-  const displayEmail = settings.profile.email.trim() || WORKSPACE_ACCOUNT.email;
-  const displayInitials = settings.profile.fullName.trim()
-    ? settings.profile.fullName
-        .trim()
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((p) => p[0]?.toUpperCase() ?? '')
-        .join('')
-    : WORKSPACE_ACCOUNT.initials;
+  const resolvedName =
+    (currentUserName && currentUserName !== 'LeoAxis Workspace' ? currentUserName : '') ||
+    settings.profile.fullName.trim() ||
+    WORKSPACE_ACCOUNT.name;
+  const displayName = resolvedName;
+  const displayRole = isAdmin ? 'Administrator' : 'Employee Account';
+  const displayEmail = userEmail || settings.profile.email.trim() || WORKSPACE_ACCOUNT.email;
+  const displayInitials = displayName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('') || WORKSPACE_ACCOUNT.initials;
 
   useEffect(() => {
     const onOutsideClick = (e: MouseEvent) => {

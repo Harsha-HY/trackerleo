@@ -7,6 +7,7 @@ import { AllLeadsPanel } from './AllLeadsPanel';
 import { AnalyticsPanel } from './AnalyticsPanel';
 import { AppLayout } from './AppLayout';
 import { BusinessSearchPanel } from './BusinessSearchPanel';
+import { EmployeesPanel } from './EmployeesPanel';
 import { OutreachManagementPanel } from './OutreachManagementPanel';
 import { OverviewDashboard } from './OverviewDashboard';
 import { PdfImportHistoryPanel } from './PdfImportHistoryPanel';
@@ -17,22 +18,54 @@ interface DashboardWorkspaceProps {
   onExitDashboard: () => void;
 }
 
+const ADMIN_ONLY_NAVS = new Set<DashboardNavId>([
+  'pdf-import',
+  'import-history',
+  'business-search',
+  'employees',
+]);
+
 export function DashboardWorkspace({ onExitDashboard }: DashboardWorkspaceProps) {
   const [activeNav, setActiveNav] = useState<DashboardNavId>('overview');
   const [globalSearch, setGlobalSearch] = useState('');
-  const { isLoading, syncError, refreshWorkspaceData } = useLeadsWorkspace();
+  const [inspectedEmployeeId, setInspectedEmployeeId] = useState<string | null>(null);
+  const [openAddEmployeeTrigger, setOpenAddEmployeeTrigger] = useState(0);
+  const { isLoading, syncError, isAdmin, refreshWorkspaceData } = useLeadsWorkspace();
 
   useEffect(() => {
     void checkBackendHealth();
   }, []);
 
+  useEffect(() => {
+    if (!isAdmin && ADMIN_ONLY_NAVS.has(activeNav)) {
+      setActiveNav('overview');
+    }
+  }, [isAdmin, activeNav]);
+
+  const handleOpenAddEmployee = () => {
+    if (!isAdmin) return;
+    setInspectedEmployeeId(null);
+    setActiveNav('employees');
+    setOpenAddEmployeeTrigger((c) => c + 1);
+  };
+
+  const handleInspectEmployee = (employeeId: string) => {
+    if (!isAdmin) return;
+    setInspectedEmployeeId(employeeId);
+    setActiveNav('employees');
+  };
+
   const renderPanel = () => {
-    switch (activeNav) {
+    const safeNav = !isAdmin && ADMIN_ONLY_NAVS.has(activeNav) ? 'overview' : activeNav;
+    switch (safeNav) {
       case 'overview':
         return (
           <OverviewDashboard
             globalSearch={globalSearch}
-            onGoToBusinessSearch={() => setActiveNav('business-search')}
+            onGoToBusinessSearch={() => setActiveNav(isAdmin ? 'business-search' : 'all-leads')}
+            onNavigate={setActiveNav}
+            onAddEmployee={handleOpenAddEmployee}
+            onInspectEmployee={handleInspectEmployee}
           />
         );
       case 'pdf-import':
@@ -45,21 +78,31 @@ export function DashboardWorkspace({ onExitDashboard }: DashboardWorkspaceProps)
         return (
           <AllLeadsPanel
             globalSearch={globalSearch}
-            onGoToBusinessSearch={() => setActiveNav('business-search')}
+            onGoToBusinessSearch={() => setActiveNav(isAdmin ? 'business-search' : 'outreach')}
+            onAddEmployee={handleOpenAddEmployee}
           />
         );
       case 'priority-leads':
         return (
           <PriorityLeadsPanel
             globalSearch={globalSearch}
-            onGoToBusinessSearch={() => setActiveNav('business-search')}
+            onGoToBusinessSearch={() => setActiveNav(isAdmin ? 'business-search' : 'all-leads')}
           />
         );
       case 'outreach':
         return (
           <OutreachManagementPanel
             globalSearch={globalSearch}
-            onGoToBusinessSearch={() => setActiveNav('business-search')}
+            onGoToBusinessSearch={() => setActiveNav(isAdmin ? 'business-search' : 'all-leads')}
+          />
+        );
+      case 'employees':
+        return (
+          <EmployeesPanel
+            onNavigate={setActiveNav}
+            initialSelectedEmployeeId={inspectedEmployeeId}
+            openAddTrigger={openAddEmployeeTrigger}
+            onClearInitialSelection={() => setInspectedEmployeeId(null)}
           />
         );
       case 'analytics':
@@ -70,9 +113,15 @@ export function DashboardWorkspace({ onExitDashboard }: DashboardWorkspaceProps)
   return (
     <AppLayout
       activeNav={activeNav}
-      onSelectNav={setActiveNav}
+      onSelectNav={(nav) => {
+        if (nav !== 'employees') {
+          setInspectedEmployeeId(null);
+        }
+        setActiveNav(nav);
+      }}
       globalSearch={globalSearch}
       onGlobalSearchChange={setGlobalSearch}
+      onAddEmployee={isAdmin ? handleOpenAddEmployee : undefined}
       onExitDashboard={onExitDashboard}
     >
       {syncError && (

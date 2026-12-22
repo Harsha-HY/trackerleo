@@ -39,11 +39,15 @@ import {
 import {
   DASHBOARD_LOGIN_EVENT,
   DASHBOARD_LOGOUT_EVENT,
+  getStoredDashboardSession,
   getStoredDashboardToken,
   workspaceApi,
 } from '../services/workspaceApi';
+import { ApiCallResult } from '../services/businessSearchApi';
 import {
   BusinessLead,
+  EmployeeDetailsBundle,
+  EmployeeProfile,
   FollowUpItem,
   LeadOutreachStatus,
   LeadPriorityLevel,
@@ -119,6 +123,7 @@ export interface ImportPdfLeadsBatchInput {
   candidates: PdfExtractedBusinessCandidate[];
   file?: File | null;
   storePdfInStorage?: boolean;
+  assignEmployeeId?: string | null;
 }
 
 export interface ImportPdfLeadsBatchResult {
@@ -145,12 +150,17 @@ interface LeadsContextValue {
   activities: WorkspaceActivity[];
   outreachActivities: OutreachActivityRecord[];
   followUps: FollowUpItem[];
+  employees: EmployeeProfile[];
   notifications: WorkspaceNotification[];
   isLoading: boolean;
   syncError: string | null;
   storageMode: 'local' | 'supabase';
   supabaseStatus: SupabaseConnectionState;
   userEmail: string | null;
+  currentUserRole: 'admin' | 'employee';
+  currentUserName: string;
+  currentEmployeeId: string | null;
+  isAdmin: boolean;
   refreshWorkspaceData: () => Promise<void>;
   signOutSupabase: () => Promise<void>;
   saveDiscoveredLead: (input: SaveDiscoveredLeadInput) => Promise<SaveDiscoveredLeadResult>;
@@ -162,6 +172,11 @@ interface LeadsContextValue {
   }) => Promise<void>;
   deletePdfImport: (importId: string) => Promise<void>;
   updateLeadDetails: (id: string, patch: UpdateLeadDetailsInput) => void;
+  updateLeadAssignee: (leadId: string, employeeId: string | null) => Promise<{ ok: boolean; error?: string }>;
+  assignLeadsToEmployee: (
+    leadIds: string[],
+    employeeId: string | null
+  ) => Promise<{ ok: boolean; error?: string }>;
   updateLeadPriority: (id: string, priority: LeadPriorityLevel) => void;
   updateLeadWebsiteVerification: (
     id: string,
@@ -177,6 +192,28 @@ interface LeadsContextValue {
   rescheduleFollowUp: (followUpId: string, newDate: string) => void;
   completeFollowUp: (followUpId: string) => void;
   cancelFollowUp: (followUpId: string) => void;
+  createEmployeeProfile: (input: {
+    name: string;
+    email: string;
+    password: string;
+    roleTitle?: string;
+    phone?: string | null;
+    notes?: string;
+  }) => Promise<{ ok: boolean; employee?: EmployeeProfile; error?: string }>;
+  updateEmployeeProfile: (
+    employeeId: string,
+    patch: {
+      name?: string;
+      email?: string;
+      password?: string;
+      roleTitle?: string;
+      phone?: string | null;
+      notes?: string;
+      isActive?: boolean;
+    }
+  ) => Promise<{ ok: boolean; employee?: EmployeeProfile; error?: string }>;
+  deleteEmployeeProfile: (employeeId: string) => Promise<{ ok: boolean; error?: string }>;
+  fetchEmployeeDetails: (employeeId: string) => Promise<ApiCallResult<EmployeeDetailsBundle>>;
   markAllNotificationsRead: () => void;
   markNotificationRead: (id: string) => void;
 }
@@ -226,15 +263,26 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
     loadStoredOutreachActivities()
   );
   const [followUps, setFollowUps] = useState<FollowUpItem[]>(() => loadStoredFollowUps());
+  const [employees, setEmployees] = useState<EmployeeProfile[]>([]);
   const [notifications, setNotifications] = useState<WorkspaceNotification[]>([]);
 
-  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredDashboardToken()));
+  const initialSession = getStoredDashboardSession();
+  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(initialSession));
   const migratingLegacyRef = useRef(false);
   const hasLoadedSharedStateRef = useRef(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(initialSession?.email ?? null);
+  const [currentUserRole, setCurrentUserRole] = useState<'admin' | 'employee'>(
+    initialSession?.role ?? 'admin'
+  );
+  const [currentUserName, setCurrentUserName] = useState<string>(
+    initialSession?.name ?? 'LeoAxis Workspace'
+  );
+  const [currentEmployeeId, setCurrentEmployeeId] = useState<string | null>(
+    initialSession?.employeeId ?? null
+  );
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseConnectionState>(
     isSupabaseConfigured ? 'auth-required' : 'not-configured'
   );
@@ -243,8 +291,13 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
     supabaseStatus === 'connected' && workspaceId ? 'supabase' : 'local';
 
   const refreshWorkspaceData = useCallback(async () => {
-    const sharedToken = getStoredDashboardToken();
-    if (sharedToken) {
+    const sharedSession = getStoredDashboardSession();
+    if (sharedSession) {
+      setUserEmail(sharedSession.email);
+      setCurrentUserRole(sharedSession.role);
+      setCurrentUserName(sharedSession.name);
+      setCurrentEmployeeId(sharedSession.employeeId);
+
       if (!hasLoadedSharedStateRef.current) {
         setIsLoading(true);
       }
@@ -252,6 +305,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       let stateRes = await workspaceApi.getState();
 
       if (
+        sharedSession.role === 'admin' &&
         stateRes.ok &&
         (stateRes.data.leads?.length ?? 0) === 0 &&
         (stateRes.data.pdfImports?.length ?? 0) === 0 &&
@@ -334,6 +388,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
         setOutreachActivities(mappedOutreach);
         setFollowUps(mappedFollowUps);
         setActivities(stateRes.data.activities ?? []);
+        setEmployees(stateRes.data.employees ?? []);
       } else if (stateRes.statusCode !== 401) {
         setSyncError(stateRes.error);
       }
@@ -429,6 +484,13 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
 
     const onLogin = () => {
       hasLoadedSharedStateRef.current = false;
+      const latestSession = getStoredDashboardSession();
+      if (latestSession) {
+        setUserEmail(latestSession.email);
+        setCurrentUserRole(latestSession.role);
+        setCurrentUserName(latestSession.name);
+        setCurrentEmployeeId(latestSession.employeeId);
+      }
       void refreshWorkspaceData();
     };
     const onLogout = () => {
@@ -438,6 +500,11 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       setOutreachActivities([]);
       setFollowUps([]);
       setActivities([]);
+      setEmployees([]);
+      setCurrentUserRole('admin');
+      setCurrentUserName('LeoAxis Workspace');
+      setCurrentEmployeeId(null);
+      setUserEmail(null);
     };
     const onFocusSync = () => {
       if (getStoredDashboardToken() && document.visibilityState === 'visible') {
@@ -454,7 +521,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       if (getStoredDashboardToken() && document.visibilityState === 'visible') {
         void refreshWorkspaceData();
       }
-    }, 30000);
+    }, 15000);
 
     const client = getSupabaseClient();
     const authSub = client?.auth.onAuthStateChange(() => {
@@ -824,6 +891,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
         candidates: input.candidates,
         importStatus:
           importedCount > 0 || duplicateUpdates.length > 0 ? 'completed' : 'extracted',
+        assignEmployeeId: input.assignEmployeeId ?? null,
       });
 
       if (!apiRes.ok) {
@@ -1588,6 +1656,100 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, unread: false } : n)));
   };
 
+  const assignLeadsToEmployee = async (
+    leadIds: string[],
+    employeeId: string | null
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const cleanIds = leadIds.filter(Boolean);
+    if (cleanIds.length === 0) {
+      return { ok: false, error: 'Select at least one business lead.' };
+    }
+    const targetEmp = employeeId ? employees.find((e) => e.id === employeeId) ?? null : null;
+    const empName = targetEmp ? targetEmp.name : null;
+
+    setLeads((prev) =>
+      prev.map((l) =>
+        cleanIds.includes(l.id)
+          ? { ...l, assignedEmployeeId: employeeId, assignedEmployee: empName }
+          : l
+      )
+    );
+    setFollowUps((prev) =>
+      prev.map((f) =>
+        cleanIds.includes(f.leadId) && f.status === 'Scheduled'
+          ? { ...f, assignedEmployee: empName }
+          : f
+      )
+    );
+
+    if (getStoredDashboardToken()) {
+      const res = await workspaceApi.assignLeads(cleanIds, employeeId);
+      if (!res.ok) {
+        setSyncError(res.error);
+        void refreshWorkspaceData();
+        return { ok: false, error: res.error };
+      }
+      await refreshWorkspaceData();
+    }
+    return { ok: true };
+  };
+
+  const updateLeadAssignee = async (
+    leadId: string,
+    employeeId: string | null
+  ): Promise<{ ok: boolean; error?: string }> => assignLeadsToEmployee([leadId], employeeId);
+
+  const createEmployeeProfile = async (input: {
+    name: string;
+    email: string;
+    password: string;
+    roleTitle?: string;
+    phone?: string | null;
+    notes?: string;
+  }): Promise<{ ok: boolean; employee?: EmployeeProfile; error?: string }> => {
+    const res = await workspaceApi.createEmployee(input);
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    await refreshWorkspaceData();
+    return { ok: true, employee: res.data.employee };
+  };
+
+  const updateEmployeeProfile = async (
+    employeeId: string,
+    patch: {
+      name?: string;
+      email?: string;
+      password?: string;
+      roleTitle?: string;
+      phone?: string | null;
+      notes?: string;
+      isActive?: boolean;
+    }
+  ): Promise<{ ok: boolean; employee?: EmployeeProfile; error?: string }> => {
+    const res = await workspaceApi.updateEmployee(employeeId, patch);
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    await refreshWorkspaceData();
+    return { ok: true, employee: res.data.employee };
+  };
+
+  const deleteEmployeeProfile = async (
+    employeeId: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const res = await workspaceApi.deleteEmployee(employeeId);
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    await refreshWorkspaceData();
+    return { ok: true };
+  };
+
+  const fetchEmployeeDetails = async (
+    employeeId: string
+  ): Promise<ApiCallResult<EmployeeDetailsBundle>> => workspaceApi.getEmployeeDetails(employeeId);
+
   const value = useMemo<LeadsContextValue>(
     () => ({
       leads,
@@ -1595,12 +1757,17 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       activities,
       outreachActivities,
       followUps,
+      employees,
       notifications,
       isLoading,
       syncError,
       storageMode,
       supabaseStatus,
       userEmail,
+      currentUserRole,
+      currentUserName,
+      currentEmployeeId,
+      isAdmin: currentUserRole === 'admin',
       refreshWorkspaceData,
       signOutSupabase,
       saveDiscoveredLead,
@@ -1608,6 +1775,8 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       recordFailedPdfImport,
       deletePdfImport,
       updateLeadDetails,
+      updateLeadAssignee,
+      assignLeadsToEmployee,
       updateLeadPriority,
       updateLeadWebsiteVerification,
       updateLeadOutreachStatus,
@@ -1619,6 +1788,10 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       rescheduleFollowUp,
       completeFollowUp,
       cancelFollowUp,
+      createEmployeeProfile,
+      updateEmployeeProfile,
+      deleteEmployeeProfile,
+      fetchEmployeeDetails,
       markAllNotificationsRead,
       markNotificationRead,
     }),
@@ -1629,12 +1802,16 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       activities,
       outreachActivities,
       followUps,
+      employees,
       notifications,
       isLoading,
       syncError,
       storageMode,
       supabaseStatus,
       userEmail,
+      currentUserRole,
+      currentUserName,
+      currentEmployeeId,
     ]
   );
 

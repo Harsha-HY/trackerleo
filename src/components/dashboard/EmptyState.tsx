@@ -9,6 +9,7 @@ import {
   Search,
   Sparkles,
   Star,
+  Users,
 } from 'lucide-react';
 import { DashboardNavId } from '../../types/dashboard';
 import { PageHeader } from './PageHeader';
@@ -71,6 +72,15 @@ const SECTION_CONFIG: Record<
       'Structured WhatsApp message templates',
       'Response status & follow-up reminders',
       'Conversation history per prospect',
+    ],
+  },
+  employees: {
+    icon: Users,
+    stageLabel: 'Employee Team Hub',
+    highlights: [
+      'Create unlimited employee credentials',
+      'Assign specific business clients per employee',
+      'Inspect live outreach and follow-up progress',
     ],
   },
   analytics: {

@@ -138,6 +138,9 @@ export interface BackendHealthStatus {
 export interface DashboardLoginResponse {
   authenticated: boolean;
   email: string;
+  role: 'admin' | 'employee';
+  name: string;
+  employee_id: string | null;
   token: string;
   expires_at: number;
 }
@@ -145,9 +148,28 @@ export interface DashboardLoginResponse {
 export interface DashboardVerifyResponse {
   authenticated: boolean;
   email: string;
+  role: 'admin' | 'employee';
+  name: string;
+  employee_id: string | null;
 }
 
 const API_BASE_URL = resolvePublicApiBaseUrl();
+
+function readBearerTokenSafe(): string | null {
+  try {
+    const raw =
+      window.sessionStorage.getItem('leoaxis_dashboard_auth_v1') ||
+      window.localStorage.getItem('leoaxis_dashboard_auth_v1');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { token?: string; expiresAt?: number };
+    if (!parsed.token || !parsed.expiresAt || parsed.expiresAt * 1000 <= Date.now()) {
+      return null;
+    }
+    return parsed.token;
+  } catch {
+    return null;
+  }
+}
 
 export async function checkBackendHealth(): Promise<BackendHealthStatus | null> {
   const controller = new AbortController();
@@ -175,10 +197,14 @@ async function postSearchApi<TReq, TRes>(
   const timer = window.setTimeout(() => controller.abort(), 30000);
 
   try {
+    const token = readBearerTokenSafe();
     const response = await fetch(`${API_BASE_URL}${endpointPath}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(token && endpointPath !== '/api/auth/login'
+          ? { Authorization: `Bearer ${token}` }
+          : {}),
       },
       body: JSON.stringify(payload),
       signal: controller.signal,
@@ -265,8 +291,10 @@ async function attemptExtractPdfOnce(
   formData.append('file', file);
 
   try {
+    const token = readBearerTokenSafe();
     const response = await fetch(`${API_BASE_URL}/api/pdf/extract`, {
       method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       body: formData,
       signal: controller.signal,
     });

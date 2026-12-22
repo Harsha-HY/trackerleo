@@ -13,6 +13,9 @@ class DashboardLoginRequest(BaseModel):
 class DashboardLoginResponse(BaseModel):
     authenticated: bool
     email: str
+    role: Literal["admin", "employee"] = "admin"
+    name: str = "LeoAxis Admin"
+    employee_id: Optional[str] = None
     token: str
     expires_at: int
 
@@ -20,6 +23,9 @@ class DashboardLoginResponse(BaseModel):
 class DashboardVerifyResponse(BaseModel):
     authenticated: bool
     email: str
+    role: Literal["admin", "employee"] = "admin"
+    name: str = "LeoAxis Admin"
+    employee_id: Optional[str] = None
 
 
 class ParseSearchRequest(BaseModel):

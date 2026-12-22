@@ -36,6 +36,12 @@ export const DASHBOARD_NAV_META: Record<
     description:
       'Manage business conversations, track responses and never miss a follow-up.',
   },
+  employees: {
+    title: 'Employees & Client Assignments',
+    breadcrumb: 'Employees',
+    description:
+      'Create employee login profiles, assign business clients, and inspect each employee’s complete live workspace and outreach history.',
+  },
   analytics: {
     title: 'Analytics & Performance',
     breadcrumb: 'Analytics',

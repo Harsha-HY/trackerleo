@@ -10,9 +10,11 @@ import {
   PanelLeftOpen,
   Search,
   Star,
+  Users,
   X,
 } from 'lucide-react';
 import leoaxisLogo from '../../assets/leoaxis-logo.webp';
+import { useLeadsWorkspace } from '../../context/LeadsContext';
 import { DashboardNavId } from '../../types/dashboard';
 import { ProfileMenu } from './ProfileMenu';
 
@@ -26,14 +28,20 @@ interface SidebarProps {
   onExitDashboard: () => void;
 }
 
-const NAV_ITEMS: { id: DashboardNavId; label: string; icon: typeof LayoutDashboard }[] = [
+const NAV_ITEMS: {
+  id: DashboardNavId;
+  label: string;
+  icon: typeof LayoutDashboard;
+  adminOnly?: boolean;
+}[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'pdf-import', label: 'PDF Import', icon: FileUp },
-  { id: 'import-history', label: 'Import History', icon: FileSpreadsheet },
-  { id: 'business-search', label: 'Business Search', icon: Search },
+  { id: 'pdf-import', label: 'PDF Import', icon: FileUp, adminOnly: true },
+  { id: 'import-history', label: 'Import History', icon: FileSpreadsheet, adminOnly: true },
+  { id: 'business-search', label: 'Business Search', icon: Search, adminOnly: true },
   { id: 'all-leads', label: 'All Leads', icon: Building2 },
   { id: 'priority-leads', label: 'Priority Leads', icon: Star },
   { id: 'outreach', label: 'Outreach', icon: MessageSquareText },
+  { id: 'employees', label: 'Employees', icon: Users, adminOnly: true },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
 ];
 
@@ -46,6 +54,9 @@ export function Sidebar({
   onCloseMobile,
   onExitDashboard,
 }: SidebarProps) {
+  const { isAdmin } = useLeadsWorkspace();
+  const visibleItems = NAV_ITEMS.filter((item) => isAdmin || !item.adminOnly);
+
   const renderNavContent = (isMobile: boolean) => {
     const isCompact = !isMobile && collapsed;
 
@@ -103,10 +114,10 @@ export function Sidebar({
           <nav aria-label="Dashboard navigation" className="space-y-1">
             {!isCompact && (
               <p className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#8a8a8a]">
-                Workspace
+                {isAdmin ? 'Admin Workspace' : 'Employee Workspace'}
               </p>
             )}
-            {NAV_ITEMS.map((item) => {
+            {visibleItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeNav === item.id;
               return (

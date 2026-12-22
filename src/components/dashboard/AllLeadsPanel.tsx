@@ -14,6 +14,8 @@ import {
   Search,
   StickyNote,
   Trash2,
+  UserCheck,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { useLeadsWorkspace } from '../../context/LeadsContext';
@@ -43,6 +45,7 @@ import { StatusBadge } from './StatusBadge';
 interface AllLeadsPanelProps {
   globalSearch: string;
   onGoToBusinessSearch: () => void;
+  onAddEmployee?: () => void;
 }
 
 const DEFAULT_FILTERS: LeadFilterCriteria = {
@@ -50,6 +53,7 @@ const DEFAULT_FILTERS: LeadFilterCriteria = {
   sector: 'All',
   location: 'All',
   sourcePdf: 'All',
+  assignedEmployee: 'All',
   websiteStatus: 'All',
   priority: 'All',
   outreachStatus: 'All',
@@ -60,10 +64,15 @@ const PAGE_SIZE = 10;
 export function AllLeadsPanel({
   globalSearch,
   onGoToBusinessSearch,
+  onAddEmployee,
 }: AllLeadsPanelProps) {
   const {
     leads,
+    employees,
+    isAdmin,
     updateLeadDetails,
+    updateLeadAssignee,
+    assignLeadsToEmployee,
     updateLeadPriority,
     updateLeadWebsiteVerification,
     updateLeadOutreachStatus,
@@ -80,6 +89,9 @@ export function AllLeadsPanel({
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [pendingDeleteLead, setPendingDeleteLead] = useState<BusinessLead | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [checkedLeadIds, setCheckedLeadIds] = useState<Set<string>>(new Set());
+  const [bulkAssigneeId, setBulkAssigneeId] = useState<string>('');
+  const [assignBanner, setAssignBanner] = useState<string | null>(null);
 
   const meta = DASHBOARD_NAV_META['all-leads'];
 
@@ -150,9 +162,24 @@ export function AllLeadsPanel({
     filters.sector !== 'All' ||
     (filters.location ?? 'All') !== 'All' ||
     (filters.sourcePdf ?? 'All') !== 'All' ||
+    (filters.assignedEmployee ?? 'All') !== 'All' ||
     filters.websiteStatus !== 'All' ||
     filters.priority !== 'All' ||
     filters.outreachStatus !== 'All';
+
+  const handleBulkAssign = async () => {
+    const ids = Array.from(checkedLeadIds);
+    if (ids.length === 0) return;
+    const targetEmpId = bulkAssigneeId || null;
+    const res = await assignLeadsToEmployee(ids, targetEmpId);
+    if (res.ok) {
+      const targetName = targetEmpId
+        ? employees.find((e) => e.id === targetEmpId)?.name ?? 'Employee'
+        : 'Unassigned';
+      setAssignBanner(`Assigned ${ids.length} business lead(s) to ${targetName}.`);
+      setCheckedLeadIds(new Set());
+    }
+  };
 
   const clearFilters = () => {
     setFilters(DEFAULT_FILTERS);
@@ -197,30 +224,59 @@ export function AllLeadsPanel({
   return (
     <div className="space-y-6">
       <PageHeader
-        title={meta.title}
-        subtitle={meta.description}
+        title={isAdmin ? meta.title : 'My Assigned Business Leads'}
+        subtitle={
+          isAdmin
+            ? meta.description
+            : 'Manage business clients assigned to you. Call, message, and update statuses cleanly.'
+        }
         actions={
-          <div className="flex flex-col items-start lg:items-end gap-1.5">
-            <button
-              type="button"
-              disabled={!canExport}
-              title={canExport ? 'Export filtered business leads to CSV' : exportDisabledReason}
-              onClick={() => exportLeadsToCsv(sortedLeads)}
-              className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[13.5px] font-semibold transition-colors ${
-                canExport
-                  ? 'bg-[#0d0d0d] hover:bg-[#0099ff] text-white cursor-pointer'
-                  : 'bg-[#e5e7eb] text-[#6b7280] cursor-not-allowed'
-              }`}
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              <span>Export CSV</span>
-            </button>
-            {!canExport && (
-              <p className="text-[11.5px] text-[#64748b]">{exportDisabledReason}</p>
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
+            {isAdmin && onAddEmployee && (
+              <button
+                type="button"
+                onClick={onAddEmployee}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#e3e3e3] bg-white hover:bg-[#f4f6f8] px-4 py-2.5 text-[13px] font-semibold text-[#0d0d0d] cursor-pointer"
+              >
+                <UserPlus className="h-4 w-4 text-[#0099ff]" aria-hidden="true" />
+                <span>Add Employee</span>
+              </button>
             )}
+            <div className="flex flex-col items-start lg:items-end gap-1.5">
+              <button
+                type="button"
+                disabled={!canExport}
+                title={canExport ? 'Export filtered business leads to CSV' : exportDisabledReason}
+                onClick={() => exportLeadsToCsv(sortedLeads)}
+                className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[13.5px] font-semibold transition-colors ${
+                  canExport
+                    ? 'bg-[#0d0d0d] hover:bg-[#0099ff] text-white cursor-pointer'
+                    : 'bg-[#e5e7eb] text-[#6b7280] cursor-not-allowed'
+                }`}
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span>Export CSV</span>
+              </button>
+              {!canExport && (
+                <p className="text-[11.5px] text-[#64748b]">{exportDisabledReason}</p>
+              )}
+            </div>
           </div>
         }
       />
+
+      {assignBanner && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800">
+          <span>{assignBanner}</span>
+          <button
+            type="button"
+            onClick={() => setAssignBanner(null)}
+            className="p-1 rounded-full hover:bg-black/5 cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Top Statistics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -365,7 +421,11 @@ export function AllLeadsPanel({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div
+          className={`grid grid-cols-1 ${
+            isAdmin ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+          } gap-3`}
+        >
           <select
             aria-label="Filter by location"
             value={filters.location ?? 'All'}
@@ -397,7 +457,65 @@ export function AllLeadsPanel({
               </option>
             ))}
           </select>
+
+          {isAdmin && (
+            <select
+              aria-label="Filter by assigned employee"
+              value={filters.assignedEmployee ?? 'All'}
+              onChange={(e) => {
+                setFilters((prev) => ({ ...prev, assignedEmployee: e.target.value }));
+                setPage(1);
+              }}
+              className="w-full rounded-xl border border-[#e3e3e3] bg-[#f8fafc] px-3 py-2 text-[13px] text-[#0d0d0d] focus:border-[#0099ff] focus:bg-white focus:outline-none"
+            >
+              <option value="All">All Employees &amp; Unassigned</option>
+              <option value="Unassigned">Unassigned Leads Only</option>
+              {employees.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  Assigned: {emp.name} ({emp.stats.assignedLeadsCount})
+                </option>
+              ))}
+            </select>
+          )}
         </div>
+
+        {isAdmin && checkedLeadIds.size > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#0099ff]/30 bg-[#f0f9ff] px-4 py-2.5">
+            <span className="text-[13px] font-semibold text-[#0d0d0d]">
+              {checkedLeadIds.size} client(s) selected
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Select employee for bulk assignment"
+                value={bulkAssigneeId}
+                onChange={(e) => setBulkAssigneeId(e.target.value)}
+                className="rounded-xl border border-[#e3e3e3] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#0d0d0d]"
+              >
+                <option value="">Unassign (Move to Admin Pool)</option>
+                {employees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    Assign to {emp.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => void handleBulkAssign()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0d0d0d] hover:bg-[#0099ff] text-white px-4 py-1.5 text-[12.5px] font-semibold cursor-pointer"
+              >
+                <UserCheck className="h-3.5 w-3.5" />
+                <span>Apply Assignment</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCheckedLeadIds(new Set())}
+                className="text-[12px] font-medium text-[#575757] hover:text-[#0d0d0d] px-2 cursor-pointer"
+              >
+                Clear Selection
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px] text-[#575757]">
           <span>
@@ -428,21 +546,25 @@ export function AllLeadsPanel({
             <Building2 className="h-7 w-7" aria-hidden="true" />
           </div>
           <h3 className="font-display-leo text-[22px] sm:text-[26px] font-semibold text-[#0d0d0d]">
-            No business leads yet
+            {isAdmin ? 'No business leads yet' : 'No clients assigned yet'}
           </h3>
           <p className="mt-2 max-w-[440px] mx-auto text-[14.5px] text-[#575757] leading-relaxed">
-            Your discovered business prospects will appear here after you run your first search.
+            {isAdmin
+              ? 'Your discovered or PDF-imported business prospects will appear here.'
+              : 'Your administrator will assign business clients directly to your workspace. Updates sync automatically.'}
           </p>
-          <div className="mt-7">
-            <button
-              type="button"
-              onClick={onGoToBusinessSearch}
-              className="inline-flex items-center gap-2 rounded-full bg-[#0d0d0d] hover:bg-[#0099ff] text-white text-[14px] font-semibold px-6 py-3 transition-colors cursor-pointer"
-            >
-              <Search className="h-4 w-4" aria-hidden="true" />
-              <span>Go to Business Search</span>
-            </button>
-          </div>
+          {isAdmin && (
+            <div className="mt-7">
+              <button
+                type="button"
+                onClick={onGoToBusinessSearch}
+                className="inline-flex items-center gap-2 rounded-full bg-[#0d0d0d] hover:bg-[#0099ff] text-white text-[14px] font-semibold px-6 py-3 transition-colors cursor-pointer"
+              >
+                <Search className="h-4 w-4" aria-hidden="true" />
+                <span>Go to Business Search</span>
+              </button>
+            </div>
+          )}
         </section>
       ) : filteredLeads.length === 0 ? (
         <section className="rounded-2xl border border-[#e3e3e3] bg-white px-6 py-12 text-center">
@@ -467,6 +589,28 @@ export function AllLeadsPanel({
             <table className="w-full min-w-[1440px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#e5e7eb] bg-[#fafbfc] text-[11px] font-semibold uppercase tracking-wider text-[#64748b]">
+                  {isAdmin && (
+                    <th className="py-3.5 pl-4 pr-2 w-10">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all leads on current page"
+                        checked={
+                          pagedLeads.length > 0 &&
+                          pagedLeads.every((l) => checkedLeadIds.has(l.id))
+                        }
+                        onChange={(e) => {
+                          const next = new Set(checkedLeadIds);
+                          if (e.target.checked) {
+                            pagedLeads.forEach((l) => next.add(l.id));
+                          } else {
+                            pagedLeads.forEach((l) => next.delete(l.id));
+                          }
+                          setCheckedLeadIds(next);
+                        }}
+                        className="h-4 w-4 rounded border-[#d4d4d8] text-[#0099ff]"
+                      />
+                    </th>
+                  )}
                   <th className="py-3.5 px-4">
                     <button
                       type="button"
@@ -506,6 +650,7 @@ export function AllLeadsPanel({
                     </button>
                   </th>
                   <th className="py-3.5 px-3">Outreach Status</th>
+                  <th className="py-3.5 px-3">Assigned Employee</th>
                   <th className="py-3.5 px-3">
                     <button
                       type="button"
@@ -526,6 +671,25 @@ export function AllLeadsPanel({
                     onClick={() => setSelectedLeadId(lead.id)}
                     className="hover:bg-[#f8fbff] transition-colors cursor-pointer"
                   >
+                    {isAdmin && (
+                      <td
+                        className="py-3.5 pl-4 pr-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${lead.businessName}`}
+                          checked={checkedLeadIds.has(lead.id)}
+                          onChange={(e) => {
+                            const next = new Set(checkedLeadIds);
+                            if (e.target.checked) next.add(lead.id);
+                            else next.delete(lead.id);
+                            setCheckedLeadIds(next);
+                          }}
+                          className="h-4 w-4 rounded border-[#d4d4d8] text-[#0099ff]"
+                        />
+                      </td>
+                    )}
                     <td className="py-3.5 px-4 font-semibold text-[#0d0d0d]">
                       {lead.businessName}
                     </td>
@@ -640,6 +804,29 @@ export function AllLeadsPanel({
                         ))}
                       </select>
                     </td>
+                    <td className="py-3.5 px-3" onClick={(e) => e.stopPropagation()}>
+                      {isAdmin ? (
+                        <select
+                          aria-label={`Assign ${lead.businessName} to employee`}
+                          value={lead.assignedEmployeeId ?? ''}
+                          onChange={(e) =>
+                            void updateLeadAssignee(lead.id, e.target.value || null)
+                          }
+                          className="rounded-lg border border-[#e3e3e3] bg-white px-2 py-1 text-[12px] font-medium text-[#0d0d0d] focus:border-[#0099ff] focus:outline-none"
+                        >
+                          <option value="">Unassigned</option>
+                          {employees.map((emp) => (
+                            <option key={emp.id} value={emp.id}>
+                              {emp.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full bg-[#0099ff]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#0077ff]">
+                          {lead.assignedEmployee || 'Assigned'}
+                        </span>
+                      )}
+                    </td>
                     <td className="py-3.5 px-3 text-[#64748b] tabular-nums">
                       {lead.dateAdded}
                     </td>
@@ -666,15 +853,17 @@ export function AllLeadsPanel({
                         >
                           <StickyNote className="h-4 w-4" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setPendingDeleteLead(lead)}
-                          title="Delete lead"
-                          aria-label={`Delete ${lead.businessName}`}
-                          className="p-1.5 rounded-lg text-[#575757] hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setPendingDeleteLead(lead)}
+                            title="Delete lead"
+                            aria-label={`Delete ${lead.businessName}`}
+                            className="p-1.5 rounded-lg text-[#575757] hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -720,6 +909,7 @@ export function AllLeadsPanel({
         onChangeOutreachStatus={updateLeadOutreachStatus}
         onSaveNotes={updateLeadNotes}
         onUpdateDetails={updateLeadDetails}
+        onChangeAssignee={(leadId, empId) => void updateLeadAssignee(leadId, empId)}
         onRequestDelete={(lead) => setPendingDeleteLead(lead)}
       />
 

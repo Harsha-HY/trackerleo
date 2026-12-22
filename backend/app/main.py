@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from .auth_service import (
     AuthServiceError,
+    AuthenticatedUser,
     authenticate_dashboard_user,
     verify_dashboard_token,
 )
@@ -32,14 +33,21 @@ from .schemas import (
     PlacesSearchResponse,
 )
 from .workspace_db import (
+    WorkspaceDbError,
+    assign_leads_to_employee,
     create_discovered_lead,
+    create_employee as db_create_employee,
     create_followup,
     create_outreach_activity,
+    delete_employee as db_delete_employee,
     delete_lead as db_delete_lead,
     delete_pdf_import as db_delete_pdf_import,
+    get_employee_details,
     get_workspace_state,
     import_pdf_batch,
     init_workspace_db,
+    list_employees,
+    update_employee as db_update_employee,
     update_followup,
     update_lead as db_update_lead,
 )
@@ -74,13 +82,33 @@ def on_startup() -> None:
     init_workspace_db()
 
 
-def _require_workspace_auth(authorization: Optional[str]) -> Optional[JSONResponse]:
-    token = None
+def _extract_bearer(authorization: Optional[str]) -> Optional[str]:
     if authorization and authorization.lower().startswith("bearer "):
-        token = authorization[7:].strip()
-    if not verify_dashboard_token(token, settings):
-        return JSONResponse(status_code=401, content={"detail": "Unauthorized workspace session."})
+        return authorization[7:].strip()
     return None
+
+
+def _require_authenticated_user(
+    authorization: Optional[str],
+) -> tuple[Optional[AuthenticatedUser], Optional[JSONResponse]]:
+    user = verify_dashboard_token(_extract_bearer(authorization), settings)
+    if not user:
+        return None, JSONResponse(
+            status_code=401, content={"detail": "Unauthorized workspace session."}
+        )
+    return user, None
+
+
+def _require_admin_user(
+    authorization: Optional[str], detail: str = "Administrator access required."
+) -> tuple[Optional[AuthenticatedUser], Optional[JSONResponse]]:
+    user, denied = _require_authenticated_user(authorization)
+    if denied is not None:
+        return None, denied
+    assert user is not None
+    if user.role != "admin":
+        return None, JSONResponse(status_code=403, content={"detail": detail})
+    return user, None
 
 
 def _enforce_rate_limit(request: Request) -> Optional[JSONResponse]:
@@ -93,6 +121,13 @@ def _enforce_rate_limit(request: Request) -> Optional[JSONResponse]:
             content={"detail": f"Rate limit exceeded. Try again in {retry_after} seconds."},
         )
     return None
+
+
+@app.exception_handler(WorkspaceDbError)
+async def workspace_db_error_handler(
+    _request: Request, exc: WorkspaceDbError
+) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
 
 @app.exception_handler(Exception)
@@ -124,10 +159,13 @@ async def dashboard_login(
         return blocked
 
     try:
-        email, token, exp = authenticate_dashboard_user(body.email, body.password, settings)
+        user, token, exp = authenticate_dashboard_user(body.email, body.password, settings)
         return DashboardLoginResponse(
             authenticated=True,
-            email=email,
+            email=user.email,
+            role=user.role,
+            name=user.name,
+            employee_id=user.employee_id,
             token=token,
             expires_at=exp,
         )
@@ -139,17 +177,30 @@ async def dashboard_login(
 async def dashboard_verify(
     authorization: Optional[str] = Header(default=None),
 ) -> DashboardVerifyResponse | JSONResponse:
-    token = None
-    if authorization and authorization.lower().startswith("bearer "):
-        token = authorization[7:].strip()
-    verified_email = verify_dashboard_token(token, settings)
-    if not verified_email:
+    user = verify_dashboard_token(_extract_bearer(authorization), settings)
+    if not user:
         return JSONResponse(status_code=401, content={"detail": "Session expired or invalid."})
-    return DashboardVerifyResponse(authenticated=True, email=verified_email)
+    return DashboardVerifyResponse(
+        authenticated=True,
+        email=user.email,
+        role=user.role,
+        name=user.name,
+        employee_id=user.employee_id,
+    )
 
 
 @app.post("/api/search/parse", response_model=ParsedSearchResponse)
-async def parse_search(request: Request, body: ParseSearchRequest) -> ParsedSearchResponse | JSONResponse:
+async def parse_search(
+    request: Request,
+    body: ParseSearchRequest,
+    authorization: Optional[str] = Header(default=None),
+) -> ParsedSearchResponse | JSONResponse:
+    _, denied = _require_admin_user(
+        authorization, detail="Only administrators can discover and add new businesses."
+    )
+    if denied is not None:
+        return denied
+
     blocked = _enforce_rate_limit(request)
     if blocked is not None:
         return blocked
@@ -163,8 +214,16 @@ async def parse_search(request: Request, body: ParseSearchRequest) -> ParsedSear
 
 @app.post("/api/search/discover", response_model=DiscoverSearchResponse)
 async def discover_businesses(
-    request: Request, body: DiscoverSearchRequest
+    request: Request,
+    body: DiscoverSearchRequest,
+    authorization: Optional[str] = Header(default=None),
 ) -> DiscoverSearchResponse | JSONResponse:
+    _, denied = _require_admin_user(
+        authorization, detail="Only administrators can discover and add new businesses."
+    )
+    if denied is not None:
+        return denied
+
     blocked = _enforce_rate_limit(request)
     if blocked is not None:
         return blocked
@@ -178,8 +237,16 @@ async def discover_businesses(
 
 @app.post("/api/places/search", response_model=PlacesSearchResponse)
 async def search_places(
-    request: Request, body: PlacesSearchRequest
+    request: Request,
+    body: PlacesSearchRequest,
+    authorization: Optional[str] = Header(default=None),
 ) -> PlacesSearchResponse | JSONResponse:
+    _, denied = _require_admin_user(
+        authorization, detail="Only administrators can search and import new businesses."
+    )
+    if denied is not None:
+        return denied
+
     blocked = _enforce_rate_limit(request)
     if blocked is not None:
         return blocked
@@ -193,8 +260,16 @@ async def search_places(
 
 @app.post("/api/pdf/extract", response_model=PdfExtractionResponse)
 async def extract_pdf_leads(
-    request: Request, file: UploadFile = File(...)
+    request: Request,
+    file: UploadFile = File(...),
+    authorization: Optional[str] = Header(default=None),
 ) -> PdfExtractionResponse | JSONResponse:
+    _, denied = _require_admin_user(
+        authorization, detail="Only the administrator can upload and extract PDFs."
+    )
+    if denied is not None:
+        return denied
+
     blocked = _enforce_rate_limit(request)
     if blocked is not None:
         return blocked
@@ -216,11 +291,14 @@ async def extract_pdf_leads(
 
 
 @app.get("/api/workspace/state")
-async def workspace_state(authorization: Optional[str] = Header(default=None)) -> JSONResponse:
-    denied = _require_workspace_auth(authorization)
+async def workspace_state(
+    authorization: Optional[str] = Header(default=None),
+) -> JSONResponse:
+    user, denied = _require_authenticated_user(authorization)
     if denied is not None:
         return denied
-    return JSONResponse(content=get_workspace_state())
+    assert user is not None
+    return JSONResponse(content=get_workspace_state(user.role, user.employee_id))
 
 
 @app.post("/api/workspace/leads")
@@ -228,10 +306,27 @@ async def workspace_create_lead(
     authorization: Optional[str] = Header(default=None),
     payload: dict[str, Any] = Body(...),
 ) -> JSONResponse:
-    denied = _require_workspace_auth(authorization)
+    _, denied = _require_admin_user(
+        authorization, detail="Only the administrator can create new business leads."
+    )
     if denied is not None:
         return denied
     return JSONResponse(content=create_discovered_lead(payload))
+
+
+@app.post("/api/workspace/leads/assign")
+async def workspace_assign_leads(
+    authorization: Optional[str] = Header(default=None),
+    payload: dict[str, Any] = Body(...),
+) -> JSONResponse:
+    _, denied = _require_admin_user(
+        authorization, detail="Only the administrator can assign leads to employees."
+    )
+    if denied is not None:
+        return denied
+    lead_ids = payload.get("leadIds") or []
+    employee_id = payload.get("employeeId")
+    return JSONResponse(content=assign_leads_to_employee(lead_ids, employee_id))
 
 
 @app.patch("/api/workspace/leads/{lead_id}")
@@ -240,10 +335,17 @@ async def workspace_update_lead(
     authorization: Optional[str] = Header(default=None),
     payload: dict[str, Any] = Body(...),
 ) -> JSONResponse:
-    denied = _require_workspace_auth(authorization)
+    user, denied = _require_authenticated_user(authorization)
     if denied is not None:
         return denied
-    updated = db_update_lead(lead_id, payload)
+    assert user is not None
+    updated = db_update_lead(
+        lead_id,
+        payload,
+        role=user.role,
+        employee_id=user.employee_id,
+        actor_name=user.name,
+    )
     if updated is None:
         return JSONResponse(status_code=404, content={"detail": "Lead not found."})
     return JSONResponse(content={"lead": updated})
@@ -254,7 +356,9 @@ async def workspace_delete_lead(
     lead_id: str,
     authorization: Optional[str] = Header(default=None),
 ) -> JSONResponse:
-    denied = _require_workspace_auth(authorization)
+    _, denied = _require_admin_user(
+        authorization, detail="Only the administrator can delete business leads."
+    )
     if denied is not None:
         return denied
     if not db_delete_lead(lead_id):
@@ -267,7 +371,9 @@ async def workspace_import_pdf_batch(
     authorization: Optional[str] = Header(default=None),
     payload: dict[str, Any] = Body(...),
 ) -> JSONResponse:
-    denied = _require_workspace_auth(authorization)
+    _, denied = _require_admin_user(
+        authorization, detail="Only the administrator can upload or import PDFs."
+    )
     if denied is not None:
         return denied
     return JSONResponse(content=import_pdf_batch(payload))
@@ -278,7 +384,9 @@ async def workspace_delete_pdf_import(
     import_id: str,
     authorization: Optional[str] = Header(default=None),
 ) -> JSONResponse:
-    denied = _require_workspace_auth(authorization)
+    _, denied = _require_admin_user(
+        authorization, detail="Only the administrator can delete PDF import history."
+    )
     if denied is not None:
         return denied
     if not db_delete_pdf_import(import_id):
@@ -291,10 +399,16 @@ async def workspace_create_outreach(
     authorization: Optional[str] = Header(default=None),
     payload: dict[str, Any] = Body(...),
 ) -> JSONResponse:
-    denied = _require_workspace_auth(authorization)
+    user, denied = _require_authenticated_user(authorization)
     if denied is not None:
         return denied
-    created = create_outreach_activity(payload)
+    assert user is not None
+    created = create_outreach_activity(
+        payload,
+        role=user.role,
+        employee_id=user.employee_id,
+        actor_name=user.name,
+    )
     if created is None:
         return JSONResponse(status_code=404, content={"detail": "Lead not found."})
     return JSONResponse(content=created)
@@ -305,12 +419,20 @@ async def workspace_create_followup(
     authorization: Optional[str] = Header(default=None),
     payload: dict[str, Any] = Body(...),
 ) -> JSONResponse:
-    denied = _require_workspace_auth(authorization)
+    user, denied = _require_authenticated_user(authorization)
     if denied is not None:
         return denied
-    created = create_followup(payload)
+    assert user is not None
+    created = create_followup(
+        payload,
+        role=user.role,
+        employee_id=user.employee_id,
+        actor_name=user.name,
+    )
     if created is None:
-        return JSONResponse(status_code=400, content={"detail": "Valid leadId and followUpDate required."})
+        return JSONResponse(
+            status_code=400, content={"detail": "Valid leadId and followUpDate required."}
+        )
     return JSONResponse(content={"followUp": created})
 
 
@@ -320,10 +442,79 @@ async def workspace_update_followup(
     authorization: Optional[str] = Header(default=None),
     payload: dict[str, Any] = Body(...),
 ) -> JSONResponse:
-    denied = _require_workspace_auth(authorization)
+    user, denied = _require_authenticated_user(authorization)
     if denied is not None:
         return denied
-    updated = update_followup(followup_id, payload)
+    assert user is not None
+    updated = update_followup(
+        followup_id,
+        payload,
+        role=user.role,
+        employee_id=user.employee_id,
+        actor_name=user.name,
+    )
     if updated is None:
         return JSONResponse(status_code=404, content={"detail": "Follow-up not found."})
     return JSONResponse(content={"followUp": updated})
+
+
+@app.get("/api/workspace/employees")
+async def workspace_list_employees(
+    authorization: Optional[str] = Header(default=None),
+) -> JSONResponse:
+    _, denied = _require_admin_user(authorization)
+    if denied is not None:
+        return denied
+    return JSONResponse(content=list_employees())
+
+
+@app.post("/api/workspace/employees")
+async def workspace_create_employee(
+    authorization: Optional[str] = Header(default=None),
+    payload: dict[str, Any] = Body(...),
+) -> JSONResponse:
+    _, denied = _require_admin_user(authorization)
+    if denied is not None:
+        return denied
+    created = db_create_employee(payload, settings.dashboard_auth_email)
+    return JSONResponse(status_code=201, content={"employee": created})
+
+
+@app.get("/api/workspace/employees/{employee_id}/details")
+async def workspace_employee_details(
+    employee_id: str,
+    authorization: Optional[str] = Header(default=None),
+) -> JSONResponse:
+    _, denied = _require_admin_user(authorization)
+    if denied is not None:
+        return denied
+    details = get_employee_details(employee_id)
+    if details is None:
+        return JSONResponse(status_code=404, content={"detail": "Employee profile not found."})
+    return JSONResponse(content=details)
+
+
+@app.patch("/api/workspace/employees/{employee_id}")
+async def workspace_update_employee(
+    employee_id: str,
+    authorization: Optional[str] = Header(default=None),
+    payload: dict[str, Any] = Body(...),
+) -> JSONResponse:
+    _, denied = _require_admin_user(authorization)
+    if denied is not None:
+        return denied
+    updated = db_update_employee(employee_id, payload, settings.dashboard_auth_email)
+    return JSONResponse(content={"employee": updated})
+
+
+@app.delete("/api/workspace/employees/{employee_id}")
+async def workspace_delete_employee(
+    employee_id: str,
+    authorization: Optional[str] = Header(default=None),
+) -> JSONResponse:
+    _, denied = _require_admin_user(authorization)
+    if denied is not None:
+        return denied
+    if not db_delete_employee(employee_id):
+        return JSONResponse(status_code=404, content={"detail": "Employee profile not found."})
+    return JSONResponse(content={"deleted": True})

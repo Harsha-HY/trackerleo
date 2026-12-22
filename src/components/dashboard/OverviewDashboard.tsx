@@ -13,10 +13,19 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { BarChart3, Calendar, PieChart as PieIcon, TrendingUp } from 'lucide-react';
+import {
+  BarChart3,
+  Calendar,
+  Eye,
+  FileUp,
+  PieChart as PieIcon,
+  TrendingUp,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import { useLeadsWorkspace } from '../../context/LeadsContext';
 import { DASHBOARD_NAV_META, DATE_RANGE_OPTIONS } from '../../data/dashboardData';
-import { DashboardMetric, DateRangeKey } from '../../types/dashboard';
+import { DashboardMetric, DashboardNavId, DateRangeKey } from '../../types/dashboard';
 import { OUTREACH_STATUS_OPTIONS } from '../../types/lead';
 import { isDateInWindow, resolveDateWindow } from '../../utils/analyticsUtils';
 import { getTodayIsoDate } from '../../utils/leadUtils';
@@ -29,6 +38,9 @@ import { RecentLeadsTable } from './RecentLeadsTable';
 interface OverviewDashboardProps {
   globalSearch: string;
   onGoToBusinessSearch: () => void;
+  onNavigate?: (nav: DashboardNavId) => void;
+  onAddEmployee?: () => void;
+  onInspectEmployee?: (employeeId: string) => void;
 }
 
 function ChartEmptyState({
@@ -52,8 +64,12 @@ function ChartEmptyState({
 export function OverviewDashboard({
   globalSearch,
   onGoToBusinessSearch,
+  onNavigate,
+  onAddEmployee,
+  onInspectEmployee,
 }: OverviewDashboardProps) {
-  const { leads, followUps, pdfImports } = useLeadsWorkspace();
+  const { leads, followUps, pdfImports, employees, isAdmin, currentUserName } =
+    useLeadsWorkspace();
   const [dateRange, setDateRange] = useState<DateRangeKey>('last-30-days');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -194,10 +210,38 @@ export function OverviewDashboard({
   return (
     <div className="space-y-6 sm:space-y-7">
       <PageHeader
-        title={meta.title}
-        subtitle={meta.description}
+        title={isAdmin ? meta.title : `${currentUserName} • Client Overview`}
+        subtitle={
+          isAdmin
+            ? meta.description
+            : 'Real-time overview of business clients assigned to you, follow-ups due, and outreach progress.'
+        }
         actions={
           <div className="flex flex-col items-start lg:items-end gap-2">
+            {isAdmin && (
+              <div className="flex flex-wrap items-center gap-2">
+                {onAddEmployee && (
+                  <button
+                    type="button"
+                    onClick={onAddEmployee}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0d0d0d] hover:bg-[#0099ff] text-white px-4 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Add Employee</span>
+                  </button>
+                )}
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('pdf-import')}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#e3e3e3] bg-white hover:bg-[#f4f6f8] px-4 py-1.5 text-[12px] font-semibold text-[#0d0d0d] cursor-pointer"
+                  >
+                    <FileUp className="h-3.5 w-3.5 text-[#0099ff]" aria-hidden="true" />
+                    <span>Upload PDF</span>
+                  </button>
+                )}
+              </div>
+            )}
             <div
               className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-[#e3e3e3] bg-white p-1 shadow-xs"
               role="group"
@@ -257,6 +301,96 @@ export function OverviewDashboard({
           <MetricCard key={metric.id} metric={metric} index={index} />
         ))}
       </div>
+
+      {/* Admin Team Activity & Employee Quick Inspector */}
+      {isAdmin && (
+        <section className="rounded-3xl border border-[#e3e3e3] bg-white p-5 sm:p-6 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.06)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-2.5">
+              <span className="grid place-items-center h-9 w-9 rounded-xl bg-[#0099ff]/10 text-[#0077ff]">
+                <Users className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-display-leo text-[16px] font-semibold text-[#0d0d0d]">
+                  Employee Team &amp; Live Progress
+                </h2>
+                <p className="text-[12px] text-[#575757]">
+                  Click any employee profile to view their entire assigned leads, outreach logs, and follow-ups live.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('employees')}
+                  className="rounded-full border border-[#e3e3e3] bg-white hover:bg-[#f4f6f8] px-3.5 py-1.5 text-[12px] font-semibold text-[#0d0d0d] cursor-pointer"
+                >
+                  Manage Employees ({employees.length})
+                </button>
+              )}
+              {onAddEmployee && (
+                <button
+                  type="button"
+                  onClick={onAddEmployee}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#0d0d0d] hover:bg-[#0099ff] text-white px-3.5 py-1.5 text-[12px] font-semibold cursor-pointer"
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Add Employee</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {employees.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#d4d4d8] bg-[#fafbfc] p-5 text-center text-[13px] text-[#575757]">
+              No employee profiles created yet. Click <strong>Add Employee</strong> to create credentials and assign business leads.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              {employees.map((emp) => (
+                <button
+                  key={emp.id}
+                  type="button"
+                  onClick={() => onInspectEmployee?.(emp.id)}
+                  className="text-left rounded-2xl border border-[#e3e3e3] bg-[#fafbfc] hover:bg-white hover:border-[#0099ff]/50 p-4 transition-all cursor-pointer group"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[14px] text-[#0d0d0d] truncate group-hover:text-[#0077ff]">
+                        {emp.name}
+                      </p>
+                      <p className="text-[11.5px] text-[#575757] truncate">{emp.email}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white border border-[#e3e3e3] px-2.5 py-1 text-[11px] font-semibold text-[#0d0d0d] group-hover:border-[#0099ff] group-hover:text-[#0077ff]">
+                      <Eye className="h-3 w-3" />
+                      <span>Open</span>
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-4 gap-2 text-center text-[11px]">
+                    <div className="rounded-lg bg-white border border-[#ececec] py-1.5">
+                      <div className="font-bold text-[#0d0d0d]">{emp.stats.assignedLeadsCount}</div>
+                      <div className="text-[#64748b]">Clients</div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-[#ececec] py-1.5">
+                      <div className="font-bold text-indigo-600">{emp.stats.contactedCount}</div>
+                      <div className="text-[#64748b]">Contacted</div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-[#ececec] py-1.5">
+                      <div className="font-bold text-[#0099ff]">{emp.stats.interestedCount}</div>
+                      <div className="text-[#64748b]">Interested</div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-[#ececec] py-1.5">
+                      <div className="font-bold text-emerald-600">{emp.stats.convertedCount}</div>
+                      <div className="text-[#64748b]">Converted</div>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 4 Recharts Data Visualizations (or clean empty states when no records exist) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

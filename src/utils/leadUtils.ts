@@ -146,6 +146,16 @@ export function filterLeads(
       const originLabel = lead.sourcePdfName || lead.searchSource || 'Unknown';
       if (originLabel !== criteria.sourcePdf) return false;
     }
+    if (criteria.assignedEmployee && criteria.assignedEmployee !== 'All') {
+      if (criteria.assignedEmployee === 'Unassigned') {
+        if (lead.assignedEmployeeId || lead.assignedEmployee) return false;
+      } else if (
+        lead.assignedEmployeeId !== criteria.assignedEmployee &&
+        lead.assignedEmployee !== criteria.assignedEmployee
+      ) {
+        return false;
+      }
+    }
     if (criteria.websiteStatus !== 'All' && lead.websiteStatus !== criteria.websiteStatus) {
       return false;
     }

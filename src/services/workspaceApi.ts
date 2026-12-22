@@ -1,6 +1,9 @@
 import { resolvePublicApiBaseUrl } from '../config/publicRuntimeConfig';
+import { DashboardSessionInfo } from '../types/dashboard';
 import {
   BusinessLead,
+  EmployeeDetailsBundle,
+  EmployeeProfile,
   FollowUpItem,
   OutreachActivityRecord,
   PdfExtractedBusinessCandidate,
@@ -15,20 +18,34 @@ export const DASHBOARD_LOGOUT_EVENT = 'leoaxis:dashboard-logout';
 
 const API_BASE_URL = resolvePublicApiBaseUrl();
 
-export function getStoredDashboardToken(): string | null {
+export function getStoredDashboardSession(): DashboardSessionInfo | null {
   try {
     const raw =
       window.sessionStorage.getItem(DASHBOARD_SESSION_STORAGE_KEY) ||
       window.localStorage.getItem(DASHBOARD_SESSION_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { token?: string; expiresAt?: number };
-    if (!parsed.token || !parsed.expiresAt || parsed.expiresAt * 1000 <= Date.now()) {
+    const parsed = JSON.parse(raw) as Partial<DashboardSessionInfo>;
+    if (!parsed.token || !parsed.email || !parsed.expiresAt) {
       return null;
     }
-    return parsed.token;
+    if (parsed.expiresAt * 1000 <= Date.now()) {
+      return null;
+    }
+    return {
+      token: parsed.token,
+      email: parsed.email,
+      role: parsed.role === 'employee' ? 'employee' : 'admin',
+      name: parsed.name || (parsed.role === 'employee' ? parsed.email : 'LeoAxis Admin'),
+      employeeId: parsed.employeeId ?? null,
+      expiresAt: parsed.expiresAt,
+    };
   } catch {
     return null;
   }
+}
+
+export function getStoredDashboardToken(): string | null {
+  return getStoredDashboardSession()?.token ?? null;
 }
 
 async function workspaceRequestOnce<T>(
@@ -88,7 +105,9 @@ async function workspaceRequest<T>(
       latest.ok ||
       latest.statusCode === 400 ||
       latest.statusCode === 401 ||
-      latest.statusCode === 404
+      latest.statusCode === 403 ||
+      latest.statusCode === 404 ||
+      latest.statusCode === 409
     ) {
       return latest;
     }
@@ -104,6 +123,7 @@ export interface WorkspaceStateBundle {
   outreachActivities: OutreachActivityRecord[];
   followUps: FollowUpItem[];
   activities: WorkspaceActivity[];
+  employees?: EmployeeProfile[];
 }
 
 export const workspaceApi = {
@@ -114,6 +134,16 @@ export const workspaceApi = {
       '/api/workspace/leads',
       { method: 'POST', body: JSON.stringify(payload) }
     ),
+
+  assignLeads: (leadIds: string[], employeeId: string | null) =>
+    workspaceRequest<{
+      updatedCount: number;
+      employee: EmployeeProfile | null;
+      leads: BusinessLead[];
+    }>('/api/workspace/leads/assign', {
+      method: 'POST',
+      body: JSON.stringify({ leadIds, employeeId }),
+    }),
 
   updateLead: (leadId: string, patch: object) =>
     workspaceRequest<{ lead: BusinessLead }>(
@@ -136,6 +166,7 @@ export const workspaceApi = {
     candidates: PdfExtractedBusinessCandidate[];
     importStatus?: string;
     errorMessage?: string | null;
+    assignEmployeeId?: string | null;
   }) =>
     workspaceRequest<{
       importRecord: PdfImportRecord;
@@ -185,5 +216,52 @@ export const workspaceApi = {
     workspaceRequest<{ followUp: FollowUpItem }>(
       `/api/workspace/followups/${encodeURIComponent(followUpId)}`,
       { method: 'PATCH', body: JSON.stringify(patch) }
+    ),
+
+  listEmployees: () =>
+    workspaceRequest<{ employees: EmployeeProfile[]; unassignedLeadsCount: number }>(
+      '/api/workspace/employees'
+    ),
+
+  createEmployee: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    roleTitle?: string;
+    phone?: string | null;
+    notes?: string;
+    isActive?: boolean;
+  }) =>
+    workspaceRequest<{ employee: EmployeeProfile }>('/api/workspace/employees', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateEmployee: (
+    employeeId: string,
+    patch: {
+      name?: string;
+      email?: string;
+      password?: string;
+      roleTitle?: string;
+      phone?: string | null;
+      notes?: string;
+      isActive?: boolean;
+    }
+  ) =>
+    workspaceRequest<{ employee: EmployeeProfile }>(
+      `/api/workspace/employees/${encodeURIComponent(employeeId)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) }
+    ),
+
+  deleteEmployee: (employeeId: string) =>
+    workspaceRequest<{ deleted: boolean }>(
+      `/api/workspace/employees/${encodeURIComponent(employeeId)}`,
+      { method: 'DELETE' }
+    ),
+
+  getEmployeeDetails: (employeeId: string) =>
+    workspaceRequest<EmployeeDetailsBundle>(
+      `/api/workspace/employees/${encodeURIComponent(employeeId)}/details`
     ),
 };

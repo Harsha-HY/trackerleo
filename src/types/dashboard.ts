@@ -1,3 +1,14 @@
+export type DashboardUserRole = 'admin' | 'employee';
+
+export interface DashboardSessionInfo {
+  token: string;
+  email: string;
+  role: DashboardUserRole;
+  name: string;
+  employeeId: string | null;
+  expiresAt: number;
+}
+
 export type DashboardNavId =
   | 'overview'
   | 'business-search'
@@ -6,6 +17,7 @@ export type DashboardNavId =
   | 'all-leads'
   | 'priority-leads'
   | 'outreach'
+  | 'employees'
   | 'analytics';
 
 export type DateRangeKey =
