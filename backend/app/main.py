@@ -19,6 +19,11 @@ from .gemini_service import (
 from .pdf_service import extract_businesses_from_pdf_with_gemini
 from .places_service import PlacesServiceError, search_businesses_with_places_api
 from .rate_limiter import SlidingWindowRateLimiter
+from .supabase_admin import (
+    delete_auth_user_by_email,
+    sync_auth_user,
+    upload_pdf_to_storage,
+)
 from .schemas import (
     DashboardLoginRequest,
     DashboardLoginResponse,
@@ -284,6 +289,7 @@ async def extract_pdf_leads(
 
     try:
         pdf_bytes = await file.read()
+        upload_pdf_to_storage(safe_name, pdf_bytes)
         return await extract_businesses_from_pdf_with_gemini(pdf_bytes, safe_name, settings)
     except GeminiServiceError as exc:
         logger.warning("PDF extraction failed with status %s", exc.status_code)
@@ -477,6 +483,12 @@ async def workspace_create_employee(
     if denied is not None:
         return denied
     created = db_create_employee(payload, settings.dashboard_auth_email)
+    sync_auth_user(
+        created["email"],
+        created["name"],
+        role="employee",
+        password=str(payload.get("password") or "") or None,
+    )
     return JSONResponse(status_code=201, content={"employee": created})
 
 
@@ -504,6 +516,12 @@ async def workspace_update_employee(
     if denied is not None:
         return denied
     updated = db_update_employee(employee_id, payload, settings.dashboard_auth_email)
+    sync_auth_user(
+        updated["email"],
+        updated["name"],
+        role="employee",
+        password=str(payload.get("password") or "") or None,
+    )
     return JSONResponse(content={"employee": updated})
 
 
@@ -515,6 +533,12 @@ async def workspace_delete_employee(
     _, denied = _require_admin_user(authorization)
     if denied is not None:
         return denied
+    emp_email = None
+    emp_details = get_employee_details(employee_id)
+    if emp_details and emp_details.get("employee"):
+        emp_email = emp_details["employee"].get("email")
     if not db_delete_employee(employee_id):
         return JSONResponse(status_code=404, content={"detail": "Employee profile not found."})
+    if emp_email:
+        delete_auth_user_by_email(emp_email)
     return JSONResponse(content={"deleted": True})
