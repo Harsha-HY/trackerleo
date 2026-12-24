@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import sqlite3
 import threading
 import uuid
@@ -13,6 +14,59 @@ from typing import Any, Optional
 _DB_LOCK = threading.Lock()
 _PBKDF2_ITERATIONS = 120_000
 _IST = timezone(timedelta(hours=5, minutes=30))
+_INITIALIZED = False
+
+_TABLE_RE = re.compile(
+    r"\b(employees|pdf_imports|businesses|outreach_activities|followups|activity_logs)\b"
+)
+
+
+def _resolve_database_url() -> str:
+    return (
+        os.environ.get("DATABASE_URL", "").strip()
+        or os.environ.get("SUPABASE_DB_URL", "").strip()
+    )
+
+
+def _use_postgres() -> bool:
+    url = _resolve_database_url()
+    return url.startswith("postgresql://") or url.startswith("postgres://")
+
+
+def _translate_pg_sql(sql: str) -> str:
+    translated = _TABLE_RE.sub(lambda m: f"leoaxis_{m.group(1)}", sql)
+    return translated.replace("?", "%s")
+
+
+class _PgCompatConn:
+    """Thin psycopg wrapper providing sqlite3-like execute() interface."""
+
+    def __init__(self, raw_conn: Any) -> None:
+        self._conn = raw_conn
+
+    def execute(self, sql: str, params: Any = None) -> Any:
+        cur = self._conn.cursor()
+        pg_sql = _translate_pg_sql(sql)
+        if params is None:
+            cur.execute(pg_sql)
+        else:
+            cur.execute(pg_sql, params)
+        return cur
+
+    def executescript(self, script: str) -> None:
+        for stmt in script.split(";"):
+            cleaned = stmt.strip()
+            if cleaned:
+                self._conn.execute(cleaned)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
 
 
 def _format_ist_timestamp(iso_str: Optional[str] = None) -> str:
@@ -48,6 +102,26 @@ def _resolve_db_path() -> Path:
 
 @contextmanager
 def _get_conn():
+    if _use_postgres():
+        import psycopg
+        from psycopg.rows import dict_row
+
+        raw_conn = psycopg.connect(
+            _resolve_database_url(),
+            row_factory=dict_row,
+            connect_timeout=15,
+        )
+        conn = _PgCompatConn(raw_conn)
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return
+
     db_path = _resolve_db_path()
     conn = sqlite3.connect(str(db_path), timeout=30.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -63,7 +137,9 @@ def _get_conn():
         conn.close()
 
 
-def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+def _ensure_column(conn: Any, table: str, column: str, definition: str) -> None:
+    if _use_postgres():
+        return
     existing_cols = {
         row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
     }
@@ -72,9 +148,130 @@ def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition
 
 
 def init_workspace_db() -> None:
-    """Create shared workspace tables idempotently without touching external/Litestream tables."""
+    """Create shared workspace tables idempotently in Supabase Postgres or SQLite."""
+    global _INITIALIZED
+    if _INITIALIZED and _use_postgres():
+        return
     with _DB_LOCK:
+        if _INITIALIZED and _use_postgres():
+            return
         with _get_conn() as conn:
+            if _use_postgres():
+                conn.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS leoaxis_employees (
+                        id TEXT PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        email TEXT NOT NULL UNIQUE,
+                        password_hash TEXT NOT NULL,
+                        role_title TEXT NOT NULL DEFAULT 'Client Outreach Executive',
+                        phone TEXT,
+                        notes TEXT NOT NULL DEFAULT '',
+                        is_active INTEGER NOT NULL DEFAULT 1,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS leoaxis_pdf_imports (
+                        id TEXT PRIMARY KEY,
+                        filename TEXT NOT NULL,
+                        file_size BIGINT NOT NULL DEFAULT 0,
+                        file_storage_path TEXT,
+                        total_pages INTEGER NOT NULL DEFAULT 0,
+                        extracted_count INTEGER NOT NULL DEFAULT 0,
+                        imported_count INTEGER NOT NULL DEFAULT 0,
+                        duplicate_count INTEGER NOT NULL DEFAULT 0,
+                        failed_count INTEGER NOT NULL DEFAULT 0,
+                        import_status TEXT NOT NULL DEFAULT 'completed',
+                        error_message TEXT,
+                        extracted_records_json TEXT NOT NULL DEFAULT '[]',
+                        model_used TEXT,
+                        warnings_json TEXT NOT NULL DEFAULT '[]',
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS leoaxis_businesses (
+                        id TEXT PRIMARY KEY,
+                        place_id TEXT,
+                        business_name TEXT NOT NULL,
+                        contact_person TEXT,
+                        category TEXT NOT NULL,
+                        sector TEXT,
+                        phone TEXT,
+                        alternate_phone TEXT,
+                        email TEXT,
+                        location TEXT NOT NULL,
+                        city TEXT,
+                        state TEXT,
+                        country TEXT,
+                        address TEXT,
+                        website TEXT,
+                        website_status TEXT NOT NULL DEFAULT 'Unknown',
+                        google_maps_url TEXT,
+                        rating DOUBLE PRECISION,
+                        review_count INTEGER,
+                        search_source TEXT,
+                        source_pdf_id TEXT REFERENCES leoaxis_pdf_imports(id) ON DELETE SET NULL,
+                        source_pdf_name TEXT,
+                        source_page INTEGER,
+                        raw_extracted_text TEXT,
+                        priority TEXT NOT NULL DEFAULT 'Unverified',
+                        outreach_status TEXT NOT NULL DEFAULT 'Not Contacted',
+                        date_added TEXT NOT NULL,
+                        notes TEXT NOT NULL DEFAULT '',
+                        unverified_reason TEXT,
+                        assigned_employee_id TEXT REFERENCES leoaxis_employees(id) ON DELETE SET NULL,
+                        assigned_employee_name TEXT,
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_leoaxis_biz_place_id ON leoaxis_businesses(place_id);
+                    CREATE INDEX IF NOT EXISTS idx_leoaxis_biz_pdf_id ON leoaxis_businesses(source_pdf_id);
+                    CREATE INDEX IF NOT EXISTS idx_leoaxis_biz_emp_id ON leoaxis_businesses(assigned_employee_id);
+
+                    CREATE TABLE IF NOT EXISTS leoaxis_outreach_activities (
+                        id TEXT PRIMARY KEY,
+                        lead_id TEXT NOT NULL REFERENCES leoaxis_businesses(id) ON DELETE CASCADE,
+                        contact_method TEXT NOT NULL,
+                        contact_date TEXT NOT NULL,
+                        outreach_status TEXT NOT NULL,
+                        response_received TEXT NOT NULL DEFAULT '',
+                        notes TEXT NOT NULL DEFAULT '',
+                        next_followup_date TEXT,
+                        actor_name TEXT,
+                        actor_role TEXT,
+                        actor_employee_id TEXT,
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS leoaxis_followups (
+                        id TEXT PRIMARY KEY,
+                        lead_id TEXT NOT NULL REFERENCES leoaxis_businesses(id) ON DELETE CASCADE,
+                        followup_date TEXT NOT NULL,
+                        contact_person TEXT,
+                        assigned_employee TEXT,
+                        notes TEXT NOT NULL DEFAULT '',
+                        status TEXT NOT NULL DEFAULT 'Scheduled',
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS leoaxis_activity_logs (
+                        id TEXT PRIMARY KEY,
+                        type TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        timestamp TEXT NOT NULL,
+                        meta TEXT NOT NULL DEFAULT '',
+                        lead_id TEXT,
+                        actor_name TEXT,
+                        actor_role TEXT,
+                        created_at TEXT NOT NULL
+                    );
+                    """
+                )
+                _INITIALIZED = True
+                return
+
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS employees (
@@ -193,6 +390,7 @@ def init_workspace_db() -> None:
                 "TEXT REFERENCES employees(id) ON DELETE SET NULL",
             )
             _ensure_column(conn, "businesses", "assigned_employee_name", "TEXT")
+            _INITIALIZED = True
             _ensure_column(conn, "outreach_activities", "actor_name", "TEXT")
             _ensure_column(conn, "outreach_activities", "actor_role", "TEXT")
             _ensure_column(conn, "outreach_activities", "actor_employee_id", "TEXT")
