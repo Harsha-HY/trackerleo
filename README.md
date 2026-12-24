@@ -18,7 +18,7 @@ Live App: https://leoaxis-lead.embarko.app
 
 - **Role-Based Access Control (Admin & Employee)**
   - Admin creates, edits, pauses, resets passwords for, and deletes employee accounts from the **Employees** panel.
-  - PBKDF2-SHA256 hashed passwords in the backend database and mirrored into Supabase Authentication.
+  -  hashed passwords in the backend database and mirrored into Supabase Authentication.
   - Strict backend enforcement (`403 Forbidden`) preventing employees from uploading PDFs, creating/deleting leads, assigning clients, or managing team accounts.
 - **AI PDF Extraction & Import History**
   - Multi-PDF queue with progress indicators, error handling, and raw extracted text inspection.
