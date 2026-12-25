@@ -1050,10 +1050,11 @@ def assign_leads_to_employee(
                 [emp_name, *clean_ids],
             )
 
-            count = conn.execute(
-                f"SELECT COUNT(*) FROM businesses WHERE id IN ({placeholders})",
+            count_row = conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM businesses WHERE id IN ({placeholders})",
                 clean_ids,
-            ).fetchone()[0]
+            ).fetchone()
+            count = int(count_row["cnt"]) if count_row else 0
 
             if emp_name:
                 _insert_activity(
